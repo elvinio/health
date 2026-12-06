@@ -88,6 +88,9 @@
     font-size: .9rem; color: var(--text);
   }
   @media (max-width: 350px) { .expense-filter-controls { grid-template-columns: 1fr; } }
+  .spending-export { display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; }
+  .spending-export .btn { padding:6px 10px; font-size:.8rem; }
+  .spending-export small { color:var(--muted); font-size:.74rem; flex:1 1 12rem; }
 
   /* ── Analysis sub-tabs ── */
   .analysis-sub-tabs {

@@ -506,9 +506,9 @@ function renderExpenseAggregation() {
   const el = document.getElementById('expenseAggList');
   const allYears = getExpenseYears();
 
-  const yearPillsHtml = `<div class="filter-pills" style="margin-bottom:16px">${
+  const yearPillsHtml = `<div class="filter-pills" role="group" aria-label="Years for monthly spending" style="margin-bottom:16px">${
     allYears.map(y =>
-      `<button class="filter-pill${analysisYears.has(y) ? ' active' : ''}" onclick="toggleAnalysisYear('${y}')">${y}</button>`
+      `<button class="filter-pill${analysisYears.has(y) ? ' active' : ''}" type="button" aria-pressed="${analysisYears.has(y)}" onclick="toggleAnalysisYear('${y}')">${y}</button>`
     ).join('')
   }</div>`;
 

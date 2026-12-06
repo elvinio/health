@@ -530,3 +530,39 @@ test('spending category filter combines with account and description search', ()
   assert.deepEqual(ids({ category: 'Travel' }), []);
   assert.deepEqual(ids({}), [1, 2, 3, 4, 5]);
 });
+
+test('spending export contains this year’s transactions and only last year’s category totals', () => {
+  const expense = (date, cat, amount, extras = {}) => ({
+    date, cat, amount, id: 'private-id', desc: 'private merchant', ac: 'private-account', ...extras,
+  });
+  const actual = F.buildSpendingCsv([
+    expense('2026-01-03', 'Meals', 12.5, { cur: 'USD', rate: 1.35 }),
+    expense('2026-01-01', 'TopUp', 100),
+    expense('2026-02-01', 'Meals', -5),
+    expense('2025-05-12', 'Travel', 12, { cur: 'USD', rate: 1.25 }),
+    expense('2025-01-10', 'Travel', 5.25),
+    expense('2025-01-09', 'TopUp', 300),
+    expense('2024-02-02', 'Older', 90),
+    expense('2027-02-02', 'Future', 100),
+  ], 2026);
+  assert.deepEqual(actual.trimEnd().split('\r\n'), [
+    'row_type,year,date,category,amount,currency,amount_sgd',
+    'transaction,2026,2026-01-01,TopUp,100,SGD,100',
+    'transaction,2026,2026-01-03,Meals,12.5,USD,16.88',
+    'transaction,2026,2026-02-01,Meals,-5,SGD,-5',
+    'category_total,2025,,Travel,20.25,SGD,20.25',
+  ]);
+  assert.doesNotMatch(actual, /private|2025-05-12|2025-01/);
+});
+
+test('spending export escapes CSV labels and treats formula-like categories as text', () => {
+  const csv = F.buildSpendingCsv([
+    { date: '2026-01-01', cat: 'Food, "Drinks"', amount: 3 },
+    { date: '2026-01-02', cat: '=1+1', amount: 8 },
+    { date: '2026-01-03', cat: '', amount: 2 },
+  ], 2026);
+  assert.match(csv, /,"Food, ""Drinks""",3,SGD,3/);
+  assert.match(csv, /,'=1\+1,8,SGD,8/);
+  assert.match(csv, /,Uncategorized,2,SGD,2/);
+  assert.equal(F.buildSpendingCsv([{ date: '2024-01-01', amount: 10 }], 2026), '');
+});

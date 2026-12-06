@@ -335,7 +335,7 @@ function toggleAnalysisYear(y) {
   } else {
     analysisYears.add(y);
   }
-  renderAnalysis();
+  renderExpenseAggregation();
 }
 
 function renderAccountFilterPills() {
@@ -389,6 +389,67 @@ function renderExpenseCategoryFilter(expenses) {
 function setExpenseCategoryFilter(category) {
   filterExpenseCategory = category;
   renderExpenseList();
+}
+
+// ── Privacy-friendly spending CSV ────────────────────────────────────────────
+function spendingCsvCell(value) {
+  let text = String(value);
+  // Only text fields can come from custom categories; keep numeric cells numeric.
+  if (typeof value === 'string' && /^[\s\uFEFF]*[=+\-@＝＋－＠]/u.test(text)) text = "'" + text;
+  return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+}
+
+function buildSpendingCsv(expenses, currentYear = new Date().getFullYear()) {
+  const previousYear = currentYear - 1;
+  const transactions = [];
+  const totals = new Map();
+
+  for (const expense of expenses) {
+    const date = expense.date || '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    const year = Number(date.slice(0, 4));
+    if (year !== currentYear && year !== previousYear) continue;
+
+    const amount = Number(expense.amount);
+    if (expense.amount == null || expense.amount === '' || !Number.isFinite(amount)) continue;
+    const sgd = Number(expSgd({ ...expense, amount }));
+    if (!Number.isFinite(sgd)) continue;
+
+    const category = expenseCategoryName(expense);
+    if (year === currentYear) {
+      const currency = expense.cur === 'USD' ? 'USD' : 'SGD';
+      transactions.push(['transaction', year, date, category, amount, currency, Number(sgd.toFixed(2))]);
+    } else if (category !== 'TopUp') {
+      totals.set(category, (totals.get(category) || 0) + sgd);
+    }
+  }
+
+  if (!transactions.length && !totals.size) return '';
+  transactions.sort((a, b) => a[2].localeCompare(b[2]));
+  const summaries = [...totals].sort(([a], [b]) => a.localeCompare(b)).map(([category, total]) => {
+    const amount = Number(total.toFixed(2));
+    return ['category_total', previousYear, '', category, amount, 'SGD', amount];
+  });
+  const header = ['row_type', 'year', 'date', 'category', 'amount', 'currency', 'amount_sgd'];
+  return [header, ...transactions, ...summaries].map(row => row.map(spendingCsvCell).join(',')).join('\r\n') + '\r\n';
+}
+
+function downloadSpendingCsv() {
+  const year = new Date().getFullYear();
+  const csv = buildSpendingCsv(allExpenses(), year);
+  if (!csv) {
+    showToast('No spending data to export for this year or last year.');
+    return;
+  }
+
+  const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'spending-' + year + '-transactions-' + (year - 1) + '-category-totals.csv';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 let _searchDebounce;

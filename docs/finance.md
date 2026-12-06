@@ -385,9 +385,9 @@ Default: `DEFAULT_CATS` = `Grocery` · `Travel` · `Income Tax` · `Allowance` (
 ### Expense sub-tabs
 
 The Expenses page has four sub-tabs switched by `switchExpSubTab(tab)`:
-- `expenses` — main expense list (default)
+- `expenses` — main expense list (default). **Export spending CSV** is generated client-side, independently of the list filters or account selection. It contains one row per current-calendar-year transaction (date, category, original amount/currency, and SGD equivalent), plus previous-calendar-year totals by category in SGD. Prior-year top-ups are excluded; the CSV never includes descriptions, account identifiers, or transaction IDs. The download is not uploaded or synced.
 - `recurring` — renders `renderOngoingListInline()`
-- `agg` — category/yearly/asset-mortgage charts + monthly cards + budget summary (`renderExpenseAggregation()`, target `#expenseAggList`)
+- `agg` — category/yearly/asset-mortgage charts + monthly cards + budget summary (`renderExpenseAggregation()`, target `#expenseAggList`). Year pills refresh the monthly category trend and cards; the all-years overview and current-year budget retain their own ranges.
 - `emailrules` — renders `renderEmailRulesSubTab()`
 
 ### Analysis sub-tabs
