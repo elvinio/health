@@ -81,6 +81,13 @@
     font-size: .9rem; color: var(--text); outline: none; -webkit-appearance: none;
   }
   .filter-search:focus { border-color: var(--primary-light); }
+  .expense-filter-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 9.5rem); gap: 8px; }
+  .expense-category-filter {
+    width: 100%; min-width: 0; padding: 8px 6px; border-radius: 10px;
+    border: 1.5px solid var(--border); background: var(--card);
+    font-size: .9rem; color: var(--text);
+  }
+  @media (max-width: 350px) { .expense-filter-controls { grid-template-columns: 1fr; } }
 
   /* ── Analysis sub-tabs ── */
   .analysis-sub-tabs {

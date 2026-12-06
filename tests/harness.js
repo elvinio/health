@@ -62,6 +62,7 @@ function makeLocalStorage() {
 // function declarations are hoisted across the combined script.
 const FILES = [
   'finance-core.js',
+  'finance-expenses.js',
   'finance-investments.js',
   'finance-insurance.js',
   'finance-tax.js',
@@ -74,6 +75,7 @@ const FOOTER = `
 globalThis.__finance = {
   calcSGTax, calcRetirementPlan, mergeData, getOngoingDueInfo,
   localDateStr, recalcBalances, recalcMonthlyAgg, defaultData, allExpenses, expSgd,
+  expenseCategoryOptions, filterExpenseRows,
   mergeHistoryData: (typeof mergeHistoryData !== 'undefined') ? mergeHistoryData : undefined,
   mergeWikiData: (typeof mergeWikiData !== 'undefined') ? mergeWikiData : undefined,
   setData: (v) => { data = v; },

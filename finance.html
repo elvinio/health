@@ -124,7 +124,12 @@
     <div class="filter-bar">
       <div class="filter-pills" id="yearFilterPills"></div>
       <div class="filter-pills" id="accountFilterPills"></div>
-      <input class="filter-search" id="expenseSearch" type="search" placeholder="Search by description…" oninput="onSearchInput()">
+      <div class="expense-filter-controls">
+        <input class="filter-search" id="expenseSearch" aria-label="Search expenses by description" type="search" placeholder="Search by description…" oninput="onSearchInput()">
+        <select class="expense-category-filter" id="expenseCategoryFilter" aria-label="Filter expenses by category" onchange="setExpenseCategoryFilter(this.value)">
+          <option value="">All categories</option>
+        </select>
+      </div>
     </div>
     <div id="expenseList"></div>
   </div>

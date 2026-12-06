@@ -507,3 +507,26 @@ test('recalcBalances: USD expense reduces balance by the converted amount', () =
   F.recalcBalances(d, d.expenses);
   closeTo(d.accounts[0].balance, 1000 - 12.8); // 987.2
 });
+
+// ── Spending filters ────────────────────────────────────────────────────────
+test('spending category choices include custom and uncategorized expenses without duplicates', () => {
+  assert.deepEqual(plain(F.expenseCategoryOptions([
+    { cat: 'Meals' }, { cat: '  Meals ' }, { cat: 'Hobbies & Toys' }, { cat: '' }, {},
+  ])), ['Hobbies & Toys', 'Meals', 'Uncategorized']);
+});
+
+test('spending category filter combines with account and description search', () => {
+  const expenses = [
+    { id: 1, ac: 'cash', cat: 'Meals', desc: 'Lunch near office' },
+    { id: 2, ac: 'card', cat: 'Meals', desc: 'Lunch near office' },
+    { id: 3, ac: 'cash', cat: 'Grocery', desc: 'Lunch ingredients' },
+    { id: 4, ac: 'cash', cat: 'Meals', desc: 'Dinner at home' },
+    { id: 5, ac: 'cash', desc: 'Lunch' },
+  ];
+  const ids = filters => plain(F.filterExpenseRows(expenses, filters)).map(e => e.id);
+  assert.deepEqual(ids({ account: 'cash', category: 'Meals', search: 'lunch' }), [1]);
+  assert.deepEqual(ids({ account: 'cash', category: '', search: 'lunch' }), [1, 3, 5]);
+  assert.deepEqual(ids({ category: 'Uncategorized' }), [5]);
+  assert.deepEqual(ids({ category: 'Travel' }), []);
+  assert.deepEqual(ids({}), [1, 2, 3, 4, 5]);
+});

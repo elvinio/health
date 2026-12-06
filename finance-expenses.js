@@ -27,16 +27,18 @@ function renderTopCategorySummary() {
 
 function renderExpenseList() {
   const el = document.getElementById('expenseList');
-  if (!allExpenses().length) {
+  const expenses = allExpenses();
+  renderExpenseCategoryFilter(expenses);
+  if (!expenses.length) {
     el.innerHTML = `<div class="empty-state"><div class="icon"><span class="material-symbols-outlined">payments</span></div>No expenses yet.<br>Tap + to add one.</div>`;
     return;
   }
   const topSummary = renderTopCategorySummary();
   const curYear = String(new Date().getFullYear());
   const source = filterYear === curYear ? data.expenses : historyData.expenses.filter(e => (e.date || '').startsWith(filterYear + '-'));
-  let sorted = [...source].sort((a, b) => (b.date || '').localeCompare(a.date || '') || b._ts - a._ts);
-  if (filterAccount) sorted = sorted.filter(e => e.ac === filterAccount);
-  if (filterSearch) sorted = sorted.filter(e => (e.desc || '').toLowerCase().includes(filterSearch));
+  const sorted = filterExpenseRows(source, {
+    account: filterAccount, category: filterExpenseCategory, search: filterSearch,
+  }).sort((a, b) => (b.date || '').localeCompare(a.date || '') || b._ts - a._ts);
   if (!sorted.length) {
     el.innerHTML = topSummary + `<div class="empty-state"><div class="icon"><span class="material-symbols-outlined">search</span></div>No matching expenses.</div>`;
     return;
@@ -253,6 +255,7 @@ function deleteExpense() {
 
 // ── Expense filters ───────────────────────────────────────────────────────────
 let filterAccount = null;
+let filterExpenseCategory = '';
 let filterSearch = '';
 let filterYear = String(new Date().getFullYear());
 let currentExpSubTab = 'expenses';
@@ -350,6 +353,41 @@ function renderAccountFilterPills() {
 function setAccountFilter(id) {
   filterAccount = id;
   renderAccountFilterPills();
+  renderExpenseList();
+}
+
+function expenseCategoryName(expense) {
+  return (typeof expense.cat === 'string' && expense.cat.trim()) || 'Uncategorized';
+}
+
+function expenseCategoryOptions(expenses) {
+  return [...new Set(expenses.map(expenseCategoryName))].sort((a, b) => a.localeCompare(b));
+}
+
+function filterExpenseRows(expenses, { account = null, category = '', search = '' } = {}) {
+  return expenses.filter(e =>
+    (!account || e.ac === account) &&
+    (!category || expenseCategoryName(e) === category) &&
+    (!search || (e.desc || '').toLowerCase().includes(search))
+  );
+}
+
+function renderExpenseCategoryFilter(expenses) {
+  const select = document.getElementById('expenseCategoryFilter');
+  if (!select) return;
+  const categories = expenseCategoryOptions(expenses);
+  if (!categories.includes(filterExpenseCategory)) filterExpenseCategory = '';
+  // Avoid rebuilding the control when only the search, account or year changes.
+  const values = ['', ...categories];
+  if (select.options.length !== values.length ||
+      values.some((value, i) => select.options[i].value !== value)) {
+    select.replaceChildren(new Option('All categories', ''), ...categories.map(c => new Option(c, c)));
+  }
+  select.value = filterExpenseCategory;
+}
+
+function setExpenseCategoryFilter(category) {
+  filterExpenseCategory = category;
   renderExpenseList();
 }
 
