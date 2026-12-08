@@ -88,9 +88,6 @@
     font-size: .9rem; color: var(--text);
   }
   @media (max-width: 350px) { .expense-filter-controls { grid-template-columns: 1fr; } }
-  .spending-export { display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; }
-  .spending-export .btn { padding:6px 10px; font-size:.8rem; }
-  .spending-export small { color:var(--muted); font-size:.74rem; flex:1 1 12rem; }
 
   .matching-spend h2 { margin:0; font-size:1rem; }
   .matching-spend p { margin:5px 0 10px; font-size:.78rem; color:var(--muted); }
@@ -102,7 +99,9 @@
   .matching-spend th, .matching-spend td { padding:5px 4px; border-bottom:1px solid var(--border); }
   .matching-spend th { text-align:left; }
   .matching-spend th:not(:first-child), .matching-spend td { text-align:right; white-space:nowrap; }
-  .matching-spend .btn { margin-top:8px; padding:6px 10px; font-size:.8rem; }
+  .matching-spend-exports { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; margin-top:8px; }
+  .matching-spend-exports .btn { min-height:40px; padding:6px 8px; font-size:.8rem; text-align:center; }
+  .matching-spend-exports .btn:disabled { opacity:.5; cursor:not-allowed; }
 
   /* ── Analysis sub-tabs ── */
   .analysis-sub-tabs {

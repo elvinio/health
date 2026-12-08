@@ -505,9 +505,15 @@ function renderMatchingMonthSpending(expanded) {
   const { year, lastMonth, monthsRecorded, totals, entries, categories } = buildMatchingMonthSpending(data.monthlyAgg);
   const prior = year - 1;
   const header = '<h2>Matching-month spending</h2>';
+  const exportsHtml = `
+    <div class="matching-spend-exports">
+      <button type="button" class="btn btn-secondary" aria-describedby="spendingExportScope" onclick="downloadSpendingCsv()">Export spending CSV</button>
+      <button type="button" class="btn btn-secondary" onclick="downloadMatchingMonthSpending()"${entries.length ? '' : ' disabled'}>Export monthly totals CSV</button>
+    </div>
+    <p id="spendingExportScope">Spending CSV includes this year’s transactions and last year’s category totals, across all accounts.</p>`;
   if (!lastMonth || !entries.length) {
     const message = lastMonth ? 'No spending recorded in the matching periods.' : 'The comparison starts after January ends.';
-    return `<section class="card matching-spend">${header}<p>${message}</p></section>`;
+    return `<section class="card matching-spend" aria-label="Matching-month spending">${header}<p>${message}</p>${exportsHtml}</section>`;
   }
 
   const label = lastMonth === 1 ? 'Jan' : 'Jan–' + new Intl.DateTimeFormat(undefined, { month: 'short' })
@@ -539,7 +545,7 @@ function renderMatchingMonthSpending(expanded) {
         </table>
       </div>
     </details>
-    <button type="button" class="btn btn-secondary" onclick="downloadMatchingMonthSpending()">Export monthly totals CSV</button>
+    ${exportsHtml}
   </section>`;
 }
 
