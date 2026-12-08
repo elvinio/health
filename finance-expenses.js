@@ -128,6 +128,29 @@ function setExpCurrency(cur, rate) {
   }
 }
 
+function renderExpenseFormCategories(selected) {
+  const categories = [...new Set([
+    ...expenseCatDefaults(), 'Other', ...allExpenses().map(e => e.cat),
+  ].filter(c => typeof c === 'string' && c.trim() && c !== 'TopUp'))].sort();
+  categories.unshift('TopUp');
+  const current = categories.includes(selected) ? selected : 'Other';
+  const pills = categories.map(category => {
+    const pill = document.createElement('label');
+    pill.className = 'expense-category-pill';
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = 'expenseCategory';
+    radio.value = category;
+    radio.required = true;
+    radio.checked = category === current;
+    const text = document.createElement('span');
+    text.textContent = category;
+    pill.append(radio, text);
+    return pill;
+  });
+  document.getElementById('expCategoryPills').replaceChildren(...pills);
+}
+
 function openExpenseSheet(id, preAcct) {
   const form = document.getElementById('expenseForm');
   form.reset();
@@ -140,11 +163,6 @@ function openExpenseSheet(id, preAcct) {
   const sel = document.getElementById('expAcct');
   sel.innerHTML = data.accounts.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('');
 
-  // Populate category select from existing data, TopUp first then alphabetical
-  const cats = [...new Set([...expenseCatDefaults(), 'Other', ...allExpenses().map(e => e.cat)])].sort();
-  if (!cats.includes('TopUp')) cats.unshift('TopUp'); else { cats.splice(cats.indexOf('TopUp'), 1); cats.unshift('TopUp'); }
-  document.getElementById('expCat').innerHTML = cats.map(c => `<option>${esc(c)}</option>`).join('');
-
   if (id) {
     const exp = data.expenses.find(e => e.id === id) || historyData.expenses.find(e => e.id === id);
     if (!exp) return;
@@ -155,24 +173,23 @@ function openExpenseSheet(id, preAcct) {
     document.getElementById('expAmount').value = exp.amount;
     setExpCurrency(exp.cur === 'USD' ? 'USD' : 'SGD', exp.rate);
     document.getElementById('expDesc').value = exp.desc;
-    const catSel = document.getElementById('expCat');
-    catSel.value = exp.cat;
-    if (catSel.value !== exp.cat) {
-      const opt = document.createElement('option');
-      opt.value = exp.cat;
-      opt.textContent = exp.cat;
-      catSel.appendChild(opt);
-      catSel.value = exp.cat;
-    }
+    renderExpenseFormCategories(exp.cat);
     document.getElementById('expDeleteBtn').style.display = '';
   } else {
     document.getElementById('expenseSheetTitle').textContent = 'Add Expense';
     const lastAcct = preAcct || localStorage.getItem('finance:lastAcct');
     if (lastAcct && data.accounts.some(a => a.id === lastAcct)) sel.value = lastAcct;
-    document.getElementById('expCat').value = 'Grocery';
+    renderExpenseFormCategories('Grocery');
   }
   openSheet('expenseSheet');
-  setTimeout(() => document.getElementById('expAmount').focus(), 350);
+  // A phone keyboard would cover the category choices as soon as the sheet opens.
+  if (window.matchMedia('(pointer: fine)').matches) {
+    const focusBefore = document.activeElement;
+    setTimeout(() => {
+      if (document.getElementById('expenseSheet').classList.contains('open') &&
+          document.activeElement === focusBefore) document.getElementById('expAmount').focus();
+    }, 350);
+  }
 }
 
 document.getElementById('expenseForm').addEventListener('submit', e => {
@@ -180,13 +197,15 @@ document.getElementById('expenseForm').addEventListener('submit', e => {
   const id = document.getElementById('expenseId').value;
   const amount = parseFloat(document.getElementById('expAmount').value);
   if (!Number.isFinite(amount)) { showToast('Enter a valid amount'); return; }
+  const category = new FormData(e.currentTarget).get('expenseCategory');
+  if (!category) { showToast('Select a category'); return; }
   const entry = {
     id: id || uid(),
     ac: document.getElementById('expAcct').value,
     date: document.getElementById('expDate').value,
     desc: document.getElementById('expDesc').value.trim(),
     amount,
-    cat: document.getElementById('expCat').value,
+    cat: category,
     _ts: Date.now()
   };
   // SGD is the implicit default (no cur/rate stored); USD carries an explicit rate.

@@ -366,8 +366,11 @@
         <select id="expAcct"></select>
       </div>
       <div class="field">
-        <label for="expCat">Category</label>
-        <select id="expCat"></select>
+        <label for="expCur">Currency</label>
+        <select id="expCur" onchange="setExpCurrency(this.value)">
+          <option value="SGD">SGD</option>
+          <option value="USD">USD</option>
+        </select>
       </div>
     </div>
     <div class="field-row">
@@ -380,23 +383,18 @@
         <input type="number" id="expAmount" min="0" step="0.01" placeholder="0.00" inputmode="decimal" required>
       </div>
     </div>
-    <div class="field-row">
-      <div class="field">
-        <label for="expCur">Currency</label>
-        <select id="expCur" onchange="setExpCurrency(this.value)">
-          <option value="SGD">SGD</option>
-          <option value="USD">USD</option>
-        </select>
-      </div>
-      <div class="field" id="expRateRow" style="display:none">
-        <label for="expRate">Rate (SGD per USD)</label>
-        <input type="number" id="expRate" min="0" step="0.01" placeholder="1.28" inputmode="decimal">
-      </div>
+    <div class="field" id="expRateRow" style="display:none">
+      <label for="expRate">Rate (SGD per USD)</label>
+      <input type="number" id="expRate" min="0" step="0.01" placeholder="1.28" inputmode="decimal">
     </div>
     <div class="field">
       <label for="expDesc">Description</label>
       <input type="text" id="expDesc" placeholder="What was this for?" required>
     </div>
+    <fieldset class="expense-category-field">
+      <legend>Category</legend>
+      <div class="expense-category-pills" id="expCategoryPills"></div>
+    </fieldset>
     <div class="btn-row">
       <button type="submit" class="btn btn-primary btn-block">Save</button>
       <button type="button" class="btn btn-secondary" id="expDeleteBtn" style="display:none;min-width:60px" onclick="deleteExpense()">Delete</button>

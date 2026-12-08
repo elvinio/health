@@ -329,6 +329,30 @@
   .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--primary); }
   .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 
+  .expense-category-field { border:0; padding:0; margin:0 0 14px; min-width:0; }
+  .expense-category-field legend {
+    padding:0; margin-bottom:5px; font-size:.8rem; font-weight:700;
+    color:var(--muted); text-transform:uppercase; letter-spacing:.05em;
+  }
+  .expense-category-pills { display:flex; flex-wrap:wrap; gap:5px 6px; }
+  .expense-category-pill { position:relative; max-width:100%; cursor:pointer; }
+  .expense-category-pill input {
+    position:absolute; width:1px; height:1px; padding:0; margin:0;
+    clip-path:inset(50%); overflow:hidden; white-space:nowrap;
+  }
+  .expense-category-pill span {
+    display:flex; align-items:center; justify-content:center; min-height:44px;
+    padding:5px 11px; border:1.5px solid var(--border); border-radius:999px;
+    color:var(--text); background:var(--card); font-size:.8rem; font-weight:600;
+    overflow-wrap:anywhere;
+  }
+  .expense-category-pill input:checked + span {
+    color:#fff; background:var(--primary); border-color:var(--primary);
+  }
+  .expense-category-pill input:focus-visible + span {
+    outline:2px solid var(--primary); outline-offset:2px;
+  }
+
   /* ── Buttons ── */
   .btn {
     display: inline-flex; align-items: center; justify-content: center;

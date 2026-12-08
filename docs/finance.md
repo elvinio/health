@@ -61,7 +61,7 @@ Tab switching is driven by `data-tab` attributes and the `currentTab` variable (
 | Sheet ID | Purpose |
 |---|---|
 | `themeSheet` | Theme picker |
-| `expenseSheet` | Add/edit expense |
+| `expenseSheet` | Add/edit expense; categories are always-visible radio pills, including configured and historical categories |
 | `eventSheet` | Add/edit event |
 | `assetSheet` | Add/edit asset |
 | `insuranceSheet` | Add/edit insurance policy |
