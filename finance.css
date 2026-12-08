@@ -334,15 +334,18 @@
     padding:0; margin-bottom:5px; font-size:.8rem; font-weight:700;
     color:var(--muted); text-transform:uppercase; letter-spacing:.05em;
   }
-  .expense-category-pills { display:flex; flex-wrap:wrap; gap:5px 6px; }
-  .expense-category-pill { position:relative; max-width:100%; cursor:pointer; }
+  .expense-category-pills { display:flex; flex-wrap:wrap; gap:0 5px; }
+  .expense-category-pill {
+    position:relative; display:flex; align-items:center;
+    min-height:44px; max-width:100%; cursor:pointer;
+  }
   .expense-category-pill input {
     position:absolute; width:1px; height:1px; padding:0; margin:0;
     clip-path:inset(50%); overflow:hidden; white-space:nowrap;
   }
   .expense-category-pill span {
-    display:flex; align-items:center; justify-content:center; min-height:44px;
-    padding:5px 11px; border:1.5px solid var(--border); border-radius:999px;
+    display:flex; align-items:center; justify-content:center; min-height:32px;
+    padding:3px 8px; border:1.5px solid var(--border); border-radius:7px;
     color:var(--text); background:var(--card); font-size:.8rem; font-weight:600;
     overflow-wrap:anywhere;
   }
