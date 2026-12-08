@@ -75,7 +75,7 @@ const FOOTER = `
 globalThis.__finance = {
   calcSGTax, calcRetirementPlan, mergeData, getOngoingDueInfo,
   localDateStr, recalcBalances, recalcMonthlyAgg, defaultData, allExpenses, expSgd,
-  expenseCategoryOptions, filterExpenseRows, buildSpendingCsv,
+  expenseCategoryOptions, filterExpenseRows, buildSpendingCsv, buildMatchingMonthSpending, matchingMonthSpendingCsv,
   mergeHistoryData: (typeof mergeHistoryData !== 'undefined') ? mergeHistoryData : undefined,
   mergeWikiData: (typeof mergeWikiData !== 'undefined') ? mergeWikiData : undefined,
   setData: (v) => { data = v; },

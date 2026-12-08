@@ -1,4 +1,4 @@
-const CACHE = 'finance-v209';
+const CACHE = 'finance-v210';
 const EXT_CACHE = 'finance-ext-v1';
 const ASSETS = [
   '/health/finance.html',

@@ -442,14 +442,64 @@ function downloadSpendingCsv() {
     return;
   }
 
+  downloadLocalSpendingCsv(csv, 'spending-' + year + '-transactions-' + (year - 1) + '-category-totals.csv');
+}
+
+function downloadLocalSpendingCsv(csv, filename) {
   const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'spending-' + year + '-transactions-' + (year - 1) + '-category-totals.csv';
+  link.download = filename;
   document.body.appendChild(link);
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ── Matching-month comparison ──────────────────────────────────────────────
+// Totals are kept in cents so each displayed period reconciles with its CSV.
+function buildMatchingMonthSpending(monthlyAgg, asOf = localDateStr()) {
+  const year = Number(asOf.slice(0, 4));
+  const lastMonth = Number(asOf.slice(5, 7)) - 1;
+  const monthsRecorded = { [year - 1]: 0, [year]: 0 };
+  const totals = { [year - 1]: 0, [year]: 0 };
+  const byCategory = new Map();
+  const entries = [];
+
+  for (const month of Object.keys(monthlyAgg || {}).sort()) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) continue;
+    const recordYear = Number(month.slice(0, 4));
+    if ((recordYear !== year && recordYear !== year - 1) || Number(month.slice(5)) > lastMonth) continue;
+    let recorded = false;
+    for (const [category, amount] of Object.entries(monthlyAgg[month] || {}).sort(([a], [b]) => a.localeCompare(b))) {
+      if (category === 'TopUp' || !Number.isFinite(amount)) continue;
+      const cents = Math.round(Math.abs(amount) * 100) * Math.sign(amount);
+      entries.push({ month, category, cents });
+      totals[recordYear] += cents;
+      if (!byCategory.has(category)) byCategory.set(category, { category, previous: 0, current: 0 });
+      byCategory.get(category)[recordYear === year ? 'current' : 'previous'] += cents;
+      recorded = true;
+    }
+    if (recorded) monthsRecorded[recordYear]++;
+  }
+
+  const categories = [...byCategory.values()].map(row => ({ ...row, change: row.current - row.previous }))
+    .sort((a, b) => Math.abs(b.change) - Math.abs(a.change) || a.category.localeCompare(b.category));
+  return { year, lastMonth, monthsRecorded, totals, entries, categories };
+}
+
+function matchingMonthSpendingCsv(comparison) {
+  if (!comparison.entries.length) return '';
+  const rows = comparison.entries.map(({ month, category, cents }) => [month, category, cents / 100]);
+  return [['month', 'category', 'amount_sgd'], ...rows].map(row => row.map(spendingCsvCell).join(',')).join('\r\n') + '\r\n';
+}
+
+function downloadMatchingMonthSpending() {
+  const match = buildMatchingMonthSpending(data.monthlyAgg);
+  const csv = matchingMonthSpendingCsv(match);
+  if (!csv) { showToast('No completed-month spending to export.'); return; }
+  const end = String(match.lastMonth).padStart(2, '0');
+  downloadLocalSpendingCsv(csv, 'spending-matching-months-' + (match.year - 1) + '-' + match.year + '-through-' + end + '.csv');
 }
 
 let _searchDebounce;

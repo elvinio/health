@@ -501,9 +501,52 @@ function renderAnalysis() {
   }
 }
 
+function renderMatchingMonthSpending(expanded) {
+  const { year, lastMonth, monthsRecorded, totals, entries, categories } = buildMatchingMonthSpending(data.monthlyAgg);
+  const prior = year - 1;
+  const header = '<h2>Matching-month spending</h2>';
+  if (!lastMonth || !entries.length) {
+    const message = lastMonth ? 'No spending recorded in the matching periods.' : 'The comparison starts after January ends.';
+    return `<section class="card matching-spend">${header}<p>${message}</p></section>`;
+  }
+
+  const label = lastMonth === 1 ? 'Jan' : 'Jan–' + new Intl.DateTimeFormat(undefined, { month: 'short' })
+    .format(new Date(year, lastMonth - 1, 1));
+  const canCompare = Boolean(monthsRecorded[prior] && monthsRecorded[year]);
+  const hasGaps = monthsRecorded[prior] < lastMonth || monthsRecorded[year] < lastMonth;
+  const showAmount = cents => balanceHidden ? '••••' : fmtDollar(cents / 100);
+  const showYear = (y, amount) => monthsRecorded[y] ? showAmount(amount) : '—';
+  const showChange = cents => !canCompare ? '—' : (!balanceHidden && cents > 0 ? '+' : '') + showAmount(cents);
+  const change = totals[year] - totals[prior];
+  const percent = canCompare && !balanceHidden && totals[prior] > 0
+    ? ' (' + (change > 0 ? '+' : '') + (change / totals[prior] * 100).toFixed(1) + '%)' : '';
+
+  return `<section class="card matching-spend" aria-label="Matching-month spending">
+    ${header}
+    <p>${label} ${prior} vs ${label} ${year} · Completed months only · SGD</p>
+    <div class="matching-spend-totals">
+      <div><span>${prior}</span><strong>${showYear(prior, totals[prior])}</strong></div>
+      <div><span>${year}</span><strong>${showYear(year, totals[year])}</strong></div>
+      <div><span>Change</span><strong>${showChange(change)}${percent}</strong></div>
+    </div>
+    ${hasGaps ? `<p>Months with entries: ${prior} ${monthsRecorded[prior]}/${lastMonth}, ${year} ${monthsRecorded[year]}/${lastMonth}. Missing months may mean incomplete records.</p>` : ''}
+    <details id="matchingSpendCategories"${expanded ? ' open' : ''}>
+      <summary>Category differences</summary>
+      <div class="scroll-x">
+        <table aria-label="Spending differences by category">
+          <thead><tr><th scope="col">Category</th><th scope="col">${prior}</th><th scope="col">${year}</th><th scope="col">Change</th></tr></thead>
+          <tbody>${categories.map(row => `<tr><th scope="row">${esc(row.category)}</th><td>${showYear(prior, row.previous)}</td><td>${showYear(year, row.current)}</td><td>${showChange(row.change)}</td></tr>`).join('')}</tbody>
+        </table>
+      </div>
+    </details>
+    <button type="button" class="btn btn-secondary" onclick="downloadMatchingMonthSpending()">Export monthly totals CSV</button>
+  </section>`;
+}
+
 // Expense aggregation sub-tab (Expenses › Charts)
 function renderExpenseAggregation() {
   const el = document.getElementById('expenseAggList');
+  const comparison = renderMatchingMonthSpending(document.getElementById('matchingSpendCategories')?.open);
   const allYears = getExpenseYears();
 
   const yearPillsHtml = `<div class="filter-pills" role="group" aria-label="Years for monthly spending" style="margin-bottom:16px">${
@@ -523,7 +566,7 @@ function renderExpenseAggregation() {
   const assetMortgageChart = `<div id="assetMortgageChart">${renderAssetMortgageChart()}</div>`;
 
   if (!Object.keys(byMonth).length) {
-    el.innerHTML = yearPillsHtml + assetMortgageChart + '<div class="empty-state"><div class="icon"><span class="material-symbols-outlined">bar_chart</span></div>No expense data yet.</div>';
+    el.innerHTML = comparison + yearPillsHtml + assetMortgageChart + '<div class="empty-state"><div class="icon"><span class="material-symbols-outlined">bar_chart</span></div>No expense data yet.</div>';
     return;
   }
 
@@ -574,7 +617,7 @@ function renderExpenseAggregation() {
 
   const yearlyChart = `<div id="yearlyChart">${renderYearlyChart()}</div>`;
   const budgetSummary = renderYearBudgetSummary();
-  el.innerHTML = yearPillsHtml + budgetSummary + assetMortgageChart + chart + yearlyChart + cards;
+  el.innerHTML = comparison + yearPillsHtml + budgetSummary + assetMortgageChart + chart + yearlyChart + cards;
 }
 
 // ── Render all ────────────────────────────────────────────────────────────────

@@ -92,6 +92,18 @@
   .spending-export .btn { padding:6px 10px; font-size:.8rem; }
   .spending-export small { color:var(--muted); font-size:.74rem; flex:1 1 12rem; }
 
+  .matching-spend h2 { margin:0; font-size:1rem; }
+  .matching-spend p { margin:5px 0 10px; font-size:.78rem; color:var(--muted); }
+  .matching-spend-totals { display:flex; flex-wrap:wrap; gap:8px 16px; margin:8px 0; }
+  .matching-spend-totals div { min-width:64px; }
+  .matching-spend-totals span { display:block; font-size:.72rem; color:var(--muted); }
+  .matching-spend summary { cursor:pointer; margin:8px 0; font-weight:600; font-size:.85rem; }
+  .matching-spend table { width:100%; border-collapse:collapse; font-size:.8rem; }
+  .matching-spend th, .matching-spend td { padding:5px 4px; border-bottom:1px solid var(--border); }
+  .matching-spend th { text-align:left; }
+  .matching-spend th:not(:first-child), .matching-spend td { text-align:right; white-space:nowrap; }
+  .matching-spend .btn { margin-top:8px; padding:6px 10px; font-size:.8rem; }
+
   /* ── Analysis sub-tabs ── */
   .analysis-sub-tabs {
     display: flex; border-bottom: 2px solid var(--border); margin-bottom: 12px; margin-top: 10px;

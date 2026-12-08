@@ -566,3 +566,48 @@ test('spending export escapes CSV labels and treats formula-like categories as t
   assert.match(csv, /,Uncategorized,2,SGD,2/);
   assert.equal(F.buildSpendingCsv([{ date: '2024-01-01', amount: 10 }], 2026), '');
 });
+
+test('matching-month spending compares completed months only and ranks category changes', () => {
+  const m = F.buildMatchingMonthSpending({
+    '2024-01': { Grocery: 88 },
+    '2025-01': { Grocery: 100.25, Travel: 400, TopUp: 9000 },
+    '2025-11': { Grocery: 50 },
+    '2025-12': { Travel: 7000 },
+    '2026-01': { Grocery: 120.5, Travel: 100, Lunch: 30 },
+    '2026-11': { Grocery: 70 },
+    '2026-12': { Grocery: 500 },
+    '2026-00': { Grocery: 10 },
+  }, '2026-12-06');
+  assert.equal(m.lastMonth, 11);
+  assert.deepEqual(plain(m.monthsRecorded), { 2025: 2, 2026: 2 });
+  assert.deepEqual(plain(m.totals), { 2025: 55025, 2026: 32050 });
+  assert.deepEqual(plain(m.categories), [
+    { category: 'Travel', previous: 40000, current: 10000, change: -30000 },
+    { category: 'Grocery', previous: 15025, current: 19050, change: 4025 },
+    { category: 'Lunch', previous: 0, current: 3000, change: 3000 },
+  ]);
+  const csv = F.matchingMonthSpendingCsv(m);
+  assert.deepEqual(csv.trimEnd().split('\r\n'), [
+    'month,category,amount_sgd',
+    '2025-01,Grocery,100.25',
+    '2025-01,Travel,400',
+    '2025-11,Grocery,50',
+    '2026-01,Grocery,120.5',
+    '2026-01,Lunch,30',
+    '2026-01,Travel,100',
+    '2026-11,Grocery,70',
+  ]);
+});
+
+test('matching-month spending handles January and a missing prior year', () => {
+  const agg = { '2026-01': { 'Food, "Drinks"': 12.34, '=unsafe': 3 } };
+  const january = F.buildMatchingMonthSpending(agg, '2026-01-31');
+  assert.equal(january.lastMonth, 0);
+  assert.equal(F.matchingMonthSpendingCsv(january), '');
+  const february = F.buildMatchingMonthSpending(agg, '2026-02-01');
+  assert.equal(february.monthsRecorded[2025], 0);
+  assert.equal(february.monthsRecorded[2026], 1);
+  const csv = F.matchingMonthSpendingCsv(february);
+  assert.match(csv, /,"Food, ""Drinks""",12\.34/);
+  assert.match(csv, /,'=unsafe,3/);
+});
