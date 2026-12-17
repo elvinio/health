@@ -450,7 +450,7 @@ function buildSpendingCsv(expenses, currentYear = new Date().getFullYear()) {
     return ['category_total', previousYear, '', category, amount, 'SGD', amount];
   });
   const header = ['row_type', 'year', 'date', 'category', 'amount', 'currency', 'amount_sgd'];
-  return [header, ...transactions, ...summaries].map(row => row.map(spendingCsvCell).join(',')).join('\r\n') + '\r\n';
+  return serializeSpendingCsv(header, [...transactions, ...summaries]);
 }
 
 function downloadSpendingCsv() {
@@ -507,18 +507,40 @@ function buildMatchingMonthSpending(monthlyAgg, asOf = localDateStr()) {
   return { year, lastMonth, monthsRecorded, totals, entries, categories };
 }
 
-function matchingMonthSpendingCsv(comparison) {
-  if (!comparison.entries.length) return '';
-  const rows = comparison.entries.map(({ month, category, cents }) => [month, category, cents / 100]);
-  return [['month', 'category', 'amount_sgd'], ...rows].map(row => row.map(spendingCsvCell).join(',')).join('\r\n') + '\r\n';
+// Unlike the chart, the export includes all recorded months in both calendar years.
+function buildMonthlyBudgetCsv(monthlyAgg, budgets, asOf = localDateStr()) {
+  const year = Number(asOf.slice(0, 4));
+  const rows = [];
+  const toSgdCents = amount => Math.round(Math.abs(amount) * 100) * Math.sign(amount) / 100;
+
+  for (const month of Object.keys(monthlyAgg || {}).sort()) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) continue;
+    const recordYear = Number(month.slice(0, 4));
+    if (recordYear !== year && recordYear !== year - 1) continue;
+    for (const [category, amount] of Object.entries(monthlyAgg[month] || {}).sort(([a], [b]) => a.localeCompare(b))) {
+      if (category === 'TopUp' || !Number.isFinite(amount)) continue;
+      rows.push(['monthly_spending', recordYear, month, category, toSgdCents(amount), asOf]);
+    }
+  }
+
+  // Budgets are current monthly targets, not a history of targets by month.
+  for (const [category, amount] of Object.entries(budgets || {}).sort(([a], [b]) => a.localeCompare(b))) {
+    if (category === 'TopUp' || !Number.isFinite(amount) || amount <= 0) continue;
+    rows.push(['monthly_budget', year, '', category, toSgdCents(amount), asOf]);
+  }
+  return rows.length ? serializeSpendingCsv(['row_type', 'year', 'month', 'category', 'amount_sgd', 'exported_on'], rows) : '';
 }
 
-function downloadMatchingMonthSpending() {
-  const match = buildMatchingMonthSpending(data.monthlyAgg);
-  const csv = matchingMonthSpendingCsv(match);
-  if (!csv) { showToast('No completed-month spending to export.'); return; }
-  const end = String(match.lastMonth).padStart(2, '0');
-  downloadLocalSpendingCsv(csv, 'spending-matching-months-' + (match.year - 1) + '-' + match.year + '-through-' + end + '.csv');
+function serializeSpendingCsv(header, rows) {
+  return [header, ...rows].map(row => row.map(spendingCsvCell).join(',')).join('\r\n') + '\r\n';
+}
+
+function downloadMonthlyBudgetCsv() {
+  const asOf = localDateStr();
+  const year = Number(asOf.slice(0, 4));
+  const csv = buildMonthlyBudgetCsv(data.monthlyAgg, data.budgets, asOf);
+  if (!csv) { showToast('No monthly spending or budgets to export.'); return; }
+  downloadLocalSpendingCsv(csv, 'spending-and-budget-' + (year - 1) + '-' + year + '.csv');
 }
 
 let _searchDebounce;

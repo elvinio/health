@@ -586,28 +586,47 @@ test('matching-month spending compares completed months only and ranks category 
     { category: 'Grocery', previous: 15025, current: 19050, change: 4025 },
     { category: 'Lunch', previous: 0, current: 3000, change: 3000 },
   ]);
-  const csv = F.matchingMonthSpendingCsv(m);
-  assert.deepEqual(csv.trimEnd().split('\r\n'), [
-    'month,category,amount_sgd',
-    '2025-01,Grocery,100.25',
-    '2025-01,Travel,400',
-    '2025-11,Grocery,50',
-    '2026-01,Grocery,120.5',
-    '2026-01,Lunch,30',
-    '2026-01,Travel,100',
-    '2026-11,Grocery,70',
+  assert.deepEqual(plain(m.entries).map(row => row.month), [
+    '2025-01', '2025-01', '2025-11', '2026-01', '2026-01', '2026-01', '2026-11',
   ]);
 });
 
-test('matching-month spending handles January and a missing prior year', () => {
-  const agg = { '2026-01': { 'Food, "Drinks"': 12.34, '=unsafe': 3 } };
+test('matching-month comparison still starts after January ends', () => {
+  const agg = { '2026-01': { Grocery: 12.34 } };
   const january = F.buildMatchingMonthSpending(agg, '2026-01-31');
   assert.equal(january.lastMonth, 0);
-  assert.equal(F.matchingMonthSpendingCsv(january), '');
+  assert.equal(january.entries.length, 0);
   const february = F.buildMatchingMonthSpending(agg, '2026-02-01');
   assert.equal(february.monthsRecorded[2025], 0);
   assert.equal(february.monthsRecorded[2026], 1);
-  const csv = F.matchingMonthSpendingCsv(february);
-  assert.match(csv, /,"Food, ""Drinks""",12\.34/);
-  assert.match(csv, /,'=unsafe,3/);
+});
+
+test('monthly CSV includes all recorded months and current monthly targets only', () => {
+  const csv = F.buildMonthlyBudgetCsv({
+    '2024-12': { Travel: 10 },
+    '2025-12': { Travel: 23.45, TopUp: 9000 },
+    '2026-01': { Grocery: 20 },
+    '2026-12': { Grocery: -5.125, Bad: Infinity },
+    '2026-13': { Travel: 15 },
+    '2027-01': { Travel: 100 },
+  }, { Travel: 250, TopUp: 9000, Grocery: 0, NoLimit: -10 }, '2026-12-17');
+  assert.deepEqual(csv.trimEnd().split('\r\n'), [
+    'row_type,year,month,category,amount_sgd,exported_on',
+    'monthly_spending,2025,2025-12,Travel,23.45,2026-12-17',
+    'monthly_spending,2026,2026-01,Grocery,20,2026-12-17',
+    'monthly_spending,2026,2026-12,Grocery,-5.13,2026-12-17',
+    'monthly_budget,2026,,Travel,250,2026-12-17',
+  ]);
+});
+
+test('monthly CSV rolls over in January and escapes both row types', () => {
+  const csv = F.buildMonthlyBudgetCsv({
+    '2025-12': { Prior: 99 },
+    '2026-12': { 'Food, "Drinks"': 12.34 },
+  }, { '=unsafe': 3 }, '2027-01-01');
+  assert.match(csv, /monthly_spending,2026,2026-12,"Food, ""Drinks""",12\.34,2027-01-01/);
+  assert.match(csv, /monthly_budget,2027,,'=unsafe,3,2027-01-01/);
+  assert.doesNotMatch(csv, /2025|Prior/);
+  assert.match(F.buildMonthlyBudgetCsv({}, { Travel: 50 }, '2027-01-01'), /monthly_budget,2027,,Travel,50/);
+  assert.equal(F.buildMonthlyBudgetCsv({}, {}, '2027-01-01'), '');
 });

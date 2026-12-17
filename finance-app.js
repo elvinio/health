@@ -508,9 +508,10 @@ function renderMatchingMonthSpending(expanded) {
   const exportsHtml = `
     <div class="matching-spend-exports">
       <button type="button" class="btn btn-secondary" aria-describedby="spendingExportScope" onclick="downloadSpendingCsv()">Export spending CSV</button>
-      <button type="button" class="btn btn-secondary" onclick="downloadMatchingMonthSpending()"${entries.length ? '' : ' disabled'}>Export monthly totals CSV</button>
+      <button type="button" class="btn btn-secondary" aria-describedby="monthlyExportScope" onclick="downloadMonthlyBudgetCsv()">Export monthly totals CSV</button>
     </div>
-    <p id="spendingExportScope">Spending CSV includes this year’s transactions and last year’s category totals, across all accounts.</p>`;
+    <p id="spendingExportScope">Spending CSV includes this year’s transactions and last year’s category totals, across all accounts.</p>
+    <p id="monthlyExportScope">Monthly totals CSV includes recorded spending for both years and this year’s monthly budget targets. No individual transactions.</p>`;
   if (!lastMonth || !entries.length) {
     const message = lastMonth ? 'No spending recorded in the matching periods.' : 'The comparison starts after January ends.';
     return `<section class="card matching-spend" aria-label="Matching-month spending">${header}<p>${message}</p>${exportsHtml}</section>`;
