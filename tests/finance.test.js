@@ -630,3 +630,84 @@ test('monthly CSV rolls over in January and escapes both row types', () => {
   assert.match(F.buildMonthlyBudgetCsv({}, { Travel: 50 }, '2027-01-01'), /monthly_budget,2027,,Travel,50/);
   assert.equal(F.buildMonthlyBudgetCsv({}, {}, '2027-01-01'), '');
 });
+
+// ── Income year rollover ──────────────────────────────────────────────────
+test('clone income: copies income and itemized reliefs, resets rebate, assigns fresh IDs', () => {
+  const source = {
+    id: 'year-2026', year: 2026, isHistorical: false, _ts: 1,
+    basicSalary: 180000, bonus: 20000, otherIncome: 1000, cpfEmployee: 20400,
+    reliefs: [{ id: 'relief-1', name: 'Child relief', amount: 4000 }, { id: 'relief-2', name: 'Course', amount: 0 }],
+    taxRebate: 200, taxPaid: 1234
+  };
+  const before = plain(source);
+  const clone = F.buildNextTaxYearRecord(source, [source]);
+  assert.equal(clone.year, 2027);
+  assert.equal(clone.isHistorical, false);
+  for (const key of ['basicSalary', 'bonus', 'otherIncome', 'cpfEmployee']) assert.equal(clone[key], source[key]);
+  assert.deepEqual(plain(clone.reliefs.map(({name, amount}) => ({name, amount}))), source.reliefs.map(({name, amount}) => ({name, amount})));
+  assert.notEqual(clone.id, source.id);
+  assert.notEqual(clone.reliefs[0].id, source.reliefs[0].id);
+  assert.notEqual(clone.reliefs[1].id, source.reliefs[1].id);
+  assert.notEqual(clone.reliefs[0].id, clone.reliefs[1].id);
+  assert.ok(clone._ts > source._ts);
+  assert.equal(clone.taxRebate, 0);
+  assert.equal('taxPaid' in clone, false);
+  clone.reliefs[0].amount = 1;
+  assert.deepEqual(source, before);
+});
+
+test('clone income: refuses existing next-year estimate or filed record, including legacy string years', () => {
+  const source = { id: 'source', year: 2026, isHistorical: false };
+  for (const record of [{year: 2027}, {year: '2027', isHistorical: true}]) {
+    assert.equal(F.nextTaxYear(source, [source, record]), null);
+    assert.equal(F.buildNextTaxYearRecord(source, [source, record]), null);
+  }
+});
+
+test('clone income: only estimates with a valid next year can be copied', () => {
+  for (const source of [undefined, {year: 2026, isHistorical: true}, {year: 2100}, {year: 1999}, {year: 2026.5}]) {
+    assert.equal(F.buildNextTaxYearRecord(source, []), null);
+  }
+  const clone = F.buildNextTaxYearRecord({year: '2026'}, []);
+  assert.equal(clone.year, 2027);
+  assert.equal(clone.basicSalary, 0);
+  assert.deepEqual(plain(clone.reliefs), []);
+});
+
+test('clone income: rendered action saves once, refreshes cards, and preserves source', () => {
+  const list = { innerHTML: '' };
+  const strip = { innerHTML: '' };
+  const toast = { classList: { add() {}, remove() {} } };
+  const f = loadFinance({
+    document: {
+      getElementById: id => ({ taxList: list, taxSummaryStrip: strip, toast })[id],
+      addEventListener() {},
+    },
+    esc: String,
+    renderAll: () => f.renderTaxRecords(),
+    lineChart: () => '',
+    setTimeout: () => 0
+  });
+  const d = f.defaultData();
+  d.taxRecords = [{id: 'current', year: 2026, basicSalary: 100000, reliefs: [{id: 'relief', name: 'Example', amount: 5000}], taxRebate: 200}];
+  f.setData(d);
+  f.renderTaxRecords();
+  const action = list.innerHTML.match(/data-record-id="current" onclick="([^"]+)">Clone to 2027/);
+  assert.ok(action, 'next-year clone action is rendered');
+  let propagationStopped = false;
+  new Function('event', 'cloneTaxYear', action[1]).call({dataset: {recordId: 'current'}}, {
+    stopPropagation() { propagationStopped = true; }
+  }, f.cloneTaxYear);
+  assert.ok(propagationStopped);
+  assert.match(list.innerHTML, /\(2027 income\)/);
+  assert.doesNotMatch(list.innerHTML, />Clone to 2027</);
+  assert.equal(f.getSavedData().taxRecords.length, 2);
+  f.cloneTaxYear('current');
+  assert.equal(f.getSavedData().taxRecords.length, 2);
+  const [source, clone] = f.getSavedData().taxRecords;
+  assert.equal(source.taxRebate, 200);
+  assert.equal(source.reliefs[0].id, 'relief');
+  assert.equal(clone.basicSalary, source.basicSalary);
+  assert.equal(clone.reliefs[0].amount, source.reliefs[0].amount);
+  assert.notEqual(clone.reliefs[0].id, source.reliefs[0].id);
+});

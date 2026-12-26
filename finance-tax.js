@@ -527,6 +527,42 @@ function calcEffectiveTax(r) {
   return Math.max(0, calcSGTax(chargeable) - (r.taxRebate || 0));
 }
 
+// Clone estimate inputs, not year-specific filing results or rebates.
+function nextTaxYear(source, records) {
+  const year = Number(source?.year);
+  if (!source || source.isHistorical || !Number.isInteger(year) || year < 2000 || year >= 2100) return null;
+  return records.some(r => Number(r.year) === year + 1) ? null : year + 1;
+}
+
+function buildNextTaxYearRecord(source, records) {
+  const year = nextTaxYear(source, records);
+  if (year === null) return null;
+  return {
+    id: uid(), year, isHistorical: false,
+    basicSalary: source.basicSalary || 0,
+    bonus: source.bonus || 0,
+    otherIncome: source.otherIncome || 0,
+    cpfEmployee: source.cpfEmployee || 0,
+    reliefs: (source.reliefs || []).map(r => ({ id: uid(), name: r.name || '', amount: r.amount || 0 })),
+    taxRebate: 0,
+    _ts: Date.now()
+  };
+}
+
+function cloneTaxYear(id) {
+  const records = data.taxRecords || [];
+  const source = records.find(r => r.id === id);
+  const entry = buildNextTaxYearRecord(source, records);
+  if (!entry) {
+    showToast('Cannot clone: next year already exists or source is unavailable');
+    return;
+  }
+  data.taxRecords = [...records, entry];
+  saveData(data);
+  renderAll();
+  showToast(`Cloned ${source.year} income to ${entry.year}. Review the new estimate.`);
+}
+
 function renderTaxRecords() {
   const stripEl = document.getElementById('taxSummaryStrip');
   const listEl = document.getElementById('taxList');
@@ -573,6 +609,8 @@ function renderTaxRecords() {
          <span><span class="label">Tax Rebate:</span>${fmtDollar(r.taxRebate || 0)}</span>`
       : `<span><span class="label">Assessable Income:</span>${fmtDollar(assessable)}</span>
          <span><span class="label">Chargeable Income:</span>${fmtDollar(chargeable)}</span>`;
+    const targetYear = nextTaxYear(r, records);
+    const cloneButton = targetYear === null ? '' : `<button type="button" class="btn btn-secondary tax-clone-btn" data-record-id="${esc(r.id)}" onclick="event.stopPropagation();cloneTaxYear(this.dataset.recordId)">Clone to ${targetYear}</button>`;
     return `<div class="tax-card" onclick="openTaxSheet('${esc(r.id)}')">
       <div class="tax-card-header">
         <div class="tax-year">YA ${r.year + 1} <span style="font-size:.85rem;font-weight:600;color:var(--muted)">(${r.year} income)</span></div>
@@ -580,6 +618,7 @@ function renderTaxRecords() {
       </div>
       <div class="tax-meta">${metaHtml}</div>
       <div class="tax-payable">Tax Payable: ${fmtDollar(taxPayable)} <span style="font-size:.85rem;font-weight:600;color:var(--muted)">(${effectiveRate}% effective)</span></div>
+      ${cloneButton}
     </div>`;
   }).join('');
 }

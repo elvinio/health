@@ -74,6 +74,8 @@ const FILES = [
 const FOOTER = `
 globalThis.__finance = {
   calcSGTax, calcRetirementPlan, mergeData, getOngoingDueInfo,
+  nextTaxYear, buildNextTaxYearRecord, cloneTaxYear, renderTaxRecords,
+  getSavedData: () => JSON.parse(localStorage.getItem(STORAGE_KEY)),
   localDateStr, recalcBalances, recalcMonthlyAgg, defaultData, allExpenses, expSgd,
   expenseCategoryOptions, filterExpenseRows, buildSpendingCsv, buildMatchingMonthSpending, buildMonthlyBudgetCsv,
   mergeHistoryData: (typeof mergeHistoryData !== 'undefined') ? mergeHistoryData : undefined,
@@ -85,7 +87,7 @@ globalThis.__finance = {
 };
 `;
 
-function loadFinance() {
+function loadFinance(overrides = {}) {
   const header = 'var window = (typeof window !== "undefined") ? window : globalThis;\n';
   const source = header
     + FILES.map((f) => `\n//# file: ${f}\n` + fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n')
@@ -102,6 +104,8 @@ function loadFinance() {
     setTimeout, clearTimeout, setInterval, clearInterval,
     requestAnimationFrame: (cb) => setTimeout(cb, 0),
     alert: () => {}, confirm: () => true, prompt: () => null,
+    ...overrides,
+    document: { ...documentStub, ...overrides.document, getElementById: id => overrides.document?.getElementById?.(id) || documentStub.getElementById(id) },
   };
 
   const context = vm.createContext(sandbox);

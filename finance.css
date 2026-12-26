@@ -803,6 +803,7 @@
   .tax-meta span { display: flex; gap: 6px; }
   .tax-meta .label { font-weight: 700; min-width: 130px; }
   .tax-payable { font-size: 1.05rem; font-weight: 800; margin-top: 6px; }
+  .tax-clone-btn { margin-top: 10px; min-height: 44px; padding: 8px 14px; font-size: .82rem; }
 
   .tax-summary-strip {
     background: var(--primary); color: #fff;
