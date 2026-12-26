@@ -1254,3 +1254,20 @@
 .moe-empty-icon .material-symbols-outlined { font-size: 3rem; color: var(--border); }
 .moe-empty p { margin: 8px 0 0; font-size: .9rem; }
 .moe-empty-hint { font-size: .78rem !important; opacity: .8; }
+
+
+/* Year-specific budget controls and compact mobile summary. */
+.budget-year-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; font-size: .85rem; font-weight: 700; }
+.budget-year-controls select { font: inherit; min-height: 42px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; color: var(--text); background: var(--card); }
+.budget-year-controls .btn { font-size: .8rem; padding: 10px 12px; min-height: 42px; margin-left: auto; }
+.budget-year-controls [hidden] { display: none; }
+.budget-year-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 10px 0; margin: 6px 0 10px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.budget-year-totals small { display: block; font-size: .69rem; color: var(--muted); }
+.budget-year-totals strong { display: block; font-size: clamp(.78rem, 3.4vw, 1.05rem); overflow-wrap: anywhere; }
+.budget-year-table { width: 100%; border-collapse: collapse; table-layout: auto; font-size: .79rem; font-variant-numeric: tabular-nums; }
+.budget-year-table th, .budget-year-table td { text-align: right; padding: 7px 2px; border-bottom: 1px solid var(--border); }
+.budget-year-table th { color: var(--muted); font-size: .7rem; }
+.budget-year-table th:first-child, .budget-year-table td:first-child { text-align: left; overflow-wrap: anywhere; }
+.budget-year-table td:not(:first-child) { white-space: nowrap; }
+.budget-year-table td small { display: block; font-size: .63rem; color: var(--muted); }
+.budget-year-table .budget-total-row { font-weight: 800; border-top: 2px solid var(--border); }

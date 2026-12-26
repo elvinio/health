@@ -163,16 +163,83 @@ function clearTaxPin() {
   showToast('PIN cleared');
 }
 
-function openExpenseBudget() {
+let budgetEditorYear = '';
+let budgetEditorCats = [];
+let budgetEditorOriginals = {};
+let budgetEditorDrafts = {};
+
+function budgetDraft(year) {
+  if (!Object.hasOwn(budgetEditorOriginals, year)) {
+    budgetEditorOriginals[year] = getBudgetTargets(data, year);
+  }
+  return budgetEditorDrafts[year] || budgetEditorOriginals[year];
+}
+
+function sameBudgetTargets(a, b) {
+  return Object.keys(a).length === Object.keys(b).length &&
+    Object.entries(a).every(([cat, amount]) => b[cat] === amount);
+}
+
+function captureBudgetDraft() {
+  const targets = Object.fromEntries(budgetEditorCats.map((cat, i) =>
+    [cat, parseFloat(document.getElementById('budgetCat' + i)?.value)])
+    .filter(([, value]) => Number.isFinite(value) && value > 0));
+  if (sameBudgetTargets(targets, budgetEditorOriginals[budgetEditorYear] || {})) {
+    delete budgetEditorDrafts[budgetEditorYear];
+  } else {
+    budgetEditorDrafts[budgetEditorYear] = targets;
+  }
+}
+
+function renderBudgetYearFields() {
+  const targets = budgetDraft(budgetEditorYear);
+  budgetEditorCats.forEach((cat, i) => {
+    const input = document.getElementById('budgetCat' + i);
+    if (input) input.value = targets[cat] || '';
+  });
+  const previous = String(Number(budgetEditorYear) - 1);
+  const clone = document.getElementById('budgetCloneYear');
+  clone.textContent = 'Copy ' + previous + ' targets';
+  // Never replace a configured year; copying fills a blank draft for review.
+  clone.hidden = Object.keys(targets).length > 0 || !Object.keys(budgetDraft(previous)).length;
+  document.getElementById('budgetYearHint').textContent =
+    'These targets apply to ' + budgetEditorYear + '. Monthly × 12 = annual allowance. Save applies edited years.';
+}
+
+function switchExpenseBudgetYear(year) {
+  if (!budgetYearOptions(data).includes(String(year))) return;
+  captureBudgetDraft();
+  budgetEditorYear = String(year);
+  renderBudgetYearFields();
+}
+
+function copyPreviousExpenseBudget() {
+  captureBudgetDraft();
+  if (Object.keys(budgetDraft(budgetEditorYear)).length) {
+    showToast('Current year draft already has targets'); return;
+  }
+  const source = budgetDraft(String(Number(budgetEditorYear) - 1));
+  if (!Object.keys(source).length) return;
+  budgetEditorDrafts[budgetEditorYear] = { ...source };
+  renderBudgetYearFields();
+  showToast('Copied targets. Review and save.');
+}
+
+function openExpenseBudget(year = new Date().getFullYear()) {
   document.getElementById('mainMenu').classList.remove('open');
   const body = document.getElementById('expenseBudgetBody');
+  const years = budgetYearOptions(data);
+  budgetEditorYear = years.includes(String(year)) ? String(year) : String(new Date().getFullYear());
+  budgetEditorOriginals = {};
+  budgetEditorDrafts = {};
   const allCats = [...new Set([
     ...expenseCatDefaults(),
     'Other',
-    ...allExpenses().filter(e => e.cat !== 'TopUp').map(e => e.cat),
-    ...Object.keys(data.budgets || {})
-  ])].sort();
-  const budgets = data.budgets || {};
+    ...allExpenses().filter(e => e.cat && e.cat !== 'TopUp').map(e => e.cat),
+    ...Object.values(budgetPlans(data)).flatMap(plan => Object.keys(plan.targets)),
+  ])].filter(cat => cat !== 'TopUp').sort();
+  budgetEditorCats = allCats;
+  const budgets = budgetDraft(budgetEditorYear);
   const catEmojis = parseCatEmojis();
   const catKeywordsMap = {};
   (data.emailCatMap || []).forEach(rule => {
@@ -190,7 +257,15 @@ function openExpenseBudget() {
     </div>
     <div style="padding-top:4px">
       <div class="section-heading">Monthly Budget by Category</div>
-      <p style="font-size:.8rem;color:var(--muted);margin-bottom:8px">Leave blank for no budget limit. Keywords are matched against email descriptions to auto-categorise (comma-separated, regex supported).</p>
+      <div class="budget-year-controls">
+        <label for="expenseBudgetYear">Budget year</label>
+        <select id="expenseBudgetYear" onchange="switchExpenseBudgetYear(this.value)">
+          ${years.map(y => `<option value="${y}" ${y === budgetEditorYear ? 'selected' : ''}>${y}</option>`).join('')}
+        </select>
+        <button type="button" class="btn btn-secondary" id="budgetCloneYear" onclick="copyPreviousExpenseBudget()" hidden>Copy previous year</button>
+      </div>
+      <p id="budgetYearHint" class="settings-hint"></p>
+      <p style="font-size:.8rem;color:var(--muted);margin-bottom:8px">Leave blank for no budget limit. Category emojis and email keywords apply to all years.</p>
       <div class="field" style="margin-bottom:12px">
         <label style="font-size:.8rem">Default category (no keyword match)</label>
         <input type="text" id="emailCatDefault" value="${esc(data.emailCatDefault || 'Other')}" placeholder="Other" style="font-size:.82rem">
@@ -210,16 +285,13 @@ function openExpenseBudget() {
           </div>
         </div>`).join('')}
     </div>`;
+  renderBudgetYearFields();
   openSheet('expenseBudgetSheet');
 }
 
 function saveExpenseBudget() {
-  const allCats = [...new Set([
-    ...expenseCatDefaults(),
-    'Other',
-    ...allExpenses().filter(e => e.cat !== 'TopUp').map(e => e.cat),
-    ...Object.keys(data.budgets || {})
-  ])].sort();
+  const allCats = budgetEditorCats;
+  captureBudgetDraft();
 
   const expCatsRaw = (document.getElementById('expenseCatsInput').value || '').trim();
   const entries = expCatsRaw.split(',').map(p => {
@@ -242,14 +314,8 @@ function saveExpenseBudget() {
     : expCatsRaw;
   data._expenseCatsTs = Date.now();
 
-  if (!data.budgets) data.budgets = {};
-  allCats.forEach((cat, ci) => {
-    const input = document.getElementById('budgetCat' + ci);
-    if (!input) return;
-    const val = parseFloat(input.value);
-    if (val > 0) data.budgets[cat] = val;
-    else delete data.budgets[cat];
-  });
+  const ts = Date.now();
+  Object.entries(budgetEditorDrafts).forEach(([year, targets]) => setBudgetTargets(data, year, targets, ts));
 
   const newCatMap = [];
   allCats.forEach((cat, ci) => {

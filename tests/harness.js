@@ -76,6 +76,10 @@ globalThis.__finance = {
   calcSGTax, calcSGTaxBreakdown, updateTaxPreview, calcRetirementPlan, mergeData, getOngoingDueInfo,
   nextTaxYear, buildNextTaxYearRecord, cloneTaxYear, renderTaxRecords,
   getSavedData: () => JSON.parse(localStorage.getItem(STORAGE_KEY)),
+  loadData, budgetPlans, getBudgetTargets, setBudgetTargets, mergeBudgetPlans, budgetYearOptions, buildYearBudgetSummary,
+  openExpenseBudget, switchExpenseBudgetYear, copyPreviousExpenseBudget, saveExpenseBudget,
+  renderYearBudgetSummary: typeof renderYearBudgetSummary === "function" ? renderYearBudgetSummary : undefined,
+  renderCategoryChart: typeof renderCategoryChart === "function" ? renderCategoryChart : undefined,
   localDateStr, recalcBalances, recalcMonthlyAgg, defaultData, allExpenses, expSgd,
   expenseCategoryOptions, filterExpenseRows, buildSpendingCsv, buildMatchingMonthSpending, buildMonthlyBudgetCsv,
   mergeHistoryData: (typeof mergeHistoryData !== 'undefined') ? mergeHistoryData : undefined,
@@ -87,10 +91,11 @@ globalThis.__finance = {
 };
 `;
 
-function loadFinance(overrides = {}) {
+function loadFinance(overrides = {}, includeAppUi = false) {
   const header = 'var window = (typeof window !== "undefined") ? window : globalThis;\n';
   const source = header
     + FILES.map((f) => `\n//# file: ${f}\n` + fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n')
+    + (includeAppUi ? '\n' + fs.readFileSync(path.join(ROOT, 'finance-app.js'), 'utf8').split('// ── Service Worker')[0] : '')
     + FOOTER;
 
   const sandbox = {

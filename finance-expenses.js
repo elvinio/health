@@ -4,7 +4,7 @@ const TOP_CAT_SUMMARY_CATS = ['Grocery', 'Meals', 'Entertainment'];
 function renderTopCategorySummary() {
   const curMonth = today().slice(0, 7);
   const monthAgg = (data.monthlyAgg && data.monthlyAgg[curMonth]) || {};
-  const budgets = data.budgets || {};
+  const budgets = getBudgetTargets(data, curMonth.slice(0, 4));
   const monthLabel = new Date(curMonth + '-01T00:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   return `
     <div style="margin:0 0 14px">
@@ -508,7 +508,7 @@ function buildMatchingMonthSpending(monthlyAgg, asOf = localDateStr()) {
 }
 
 // Unlike the chart, the export includes all recorded months in both calendar years.
-function buildMonthlyBudgetCsv(monthlyAgg, budgets, asOf = localDateStr()) {
+function buildMonthlyBudgetCsv(monthlyAgg, plans, asOf = localDateStr()) {
   const year = Number(asOf.slice(0, 4));
   const rows = [];
   const toSgdCents = amount => Math.round(Math.abs(amount) * 100) * Math.sign(amount) / 100;
@@ -523,10 +523,12 @@ function buildMonthlyBudgetCsv(monthlyAgg, budgets, asOf = localDateStr()) {
     }
   }
 
-  // Budgets are current monthly targets, not a history of targets by month.
-  for (const [category, amount] of Object.entries(budgets || {}).sort(([a], [b]) => a.localeCompare(b))) {
-    if (category === 'TopUp' || !Number.isFinite(amount) || amount <= 0) continue;
-    rows.push(['monthly_budget', year, '', category, toSgdCents(amount), asOf]);
+  // Dated monthly targets for the two exported years, once per category.
+  for (const recordYear of [year - 1, year]) {
+    for (const [category, amount] of Object.entries(plans?.[recordYear]?.targets || {}).sort(([a], [b]) => a.localeCompare(b))) {
+      if (category === 'TopUp' || !Number.isFinite(amount) || amount <= 0) continue;
+      rows.push(['monthly_budget', recordYear, '', category, toSgdCents(amount), asOf]);
+    }
   }
   return rows.length ? serializeSpendingCsv(['row_type', 'year', 'month', 'category', 'amount_sgd', 'exported_on'], rows) : '';
 }
@@ -538,7 +540,7 @@ function serializeSpendingCsv(header, rows) {
 function downloadMonthlyBudgetCsv() {
   const asOf = localDateStr();
   const year = Number(asOf.slice(0, 4));
-  const csv = buildMonthlyBudgetCsv(data.monthlyAgg, data.budgets, asOf);
+  const csv = buildMonthlyBudgetCsv(data.monthlyAgg, budgetPlans(data), asOf);
   if (!csv) { showToast('No monthly spending or budgets to export.'); return; }
   downloadLocalSpendingCsv(csv, 'spending-and-budget-' + (year - 1) + '-' + year + '.csv');
 }

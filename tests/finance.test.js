@@ -601,7 +601,7 @@ test('matching-month comparison still starts after January ends', () => {
   assert.equal(february.monthsRecorded[2026], 1);
 });
 
-test('monthly CSV includes all recorded months and current monthly targets only', () => {
+test('monthly CSV includes all recorded months and dated targets', () => {
   const csv = F.buildMonthlyBudgetCsv({
     '2024-12': { Travel: 10 },
     '2025-12': { Travel: 23.45, TopUp: 9000 },
@@ -609,12 +609,13 @@ test('monthly CSV includes all recorded months and current monthly targets only'
     '2026-12': { Grocery: -5.125, Bad: Infinity },
     '2026-13': { Travel: 15 },
     '2027-01': { Travel: 100 },
-  }, { Travel: 250, TopUp: 9000, Grocery: 0, NoLimit: -10 }, '2026-12-17');
+  }, { 2025: {targets: {Travel: 200}}, 2026: {targets: {Travel: 250, TopUp: 9000, Grocery: 0, NoLimit: -10}}, 2027: {targets: {Travel: 300}} }, '2026-12-17');
   assert.deepEqual(csv.trimEnd().split('\r\n'), [
     'row_type,year,month,category,amount_sgd,exported_on',
     'monthly_spending,2025,2025-12,Travel,23.45,2026-12-17',
     'monthly_spending,2026,2026-01,Grocery,20,2026-12-17',
     'monthly_spending,2026,2026-12,Grocery,-5.13,2026-12-17',
+    'monthly_budget,2025,,Travel,200,2026-12-17',
     'monthly_budget,2026,,Travel,250,2026-12-17',
   ]);
 });
@@ -623,11 +624,12 @@ test('monthly CSV rolls over in January and escapes both row types', () => {
   const csv = F.buildMonthlyBudgetCsv({
     '2025-12': { Prior: 99 },
     '2026-12': { 'Food, "Drinks"': 12.34 },
-  }, { '=unsafe': 3 }, '2027-01-01');
+  }, {2026: {targets: {Travel: 60}}, 2027: {targets: {'=unsafe': 3}}}, '2027-01-01');
   assert.match(csv, /monthly_spending,2026,2026-12,"Food, ""Drinks""",12\.34,2027-01-01/);
   assert.match(csv, /monthly_budget,2027,,'=unsafe,3,2027-01-01/);
+  assert.match(csv, /monthly_budget,2026,,Travel,60,2027-01-01/);
   assert.doesNotMatch(csv, /2025|Prior/);
-  assert.match(F.buildMonthlyBudgetCsv({}, { Travel: 50 }, '2027-01-01'), /monthly_budget,2027,,Travel,50/);
+  assert.match(F.buildMonthlyBudgetCsv({}, { 2027: {targets: {Travel: 50}} }, '2027-01-01'), /monthly_budget,2027,,Travel,50/);
   assert.equal(F.buildMonthlyBudgetCsv({}, {}, '2027-01-01'), '');
 });
 
@@ -786,4 +788,130 @@ test('tax preview: rendered details reconcile lower tiers, final tier, and rebat
   f.updateTaxPreview();
   assert.equal(fields.pvTaxPayable.textContent, dollar(0));
   assert.equal(fields.pvMonthlyTaxPayable.textContent, monthly(0));
+});
+
+// ── Year-specific budgets ─────────────────────────────────────────────────
+test('year budgets: undated existing targets migrate to 2026 even after New Year', () => {
+  const legacy = {...F.defaultData(), budgets: {Travel: 1000, Insurance: 1600, Misc: 3330}};
+  const store = new Map([['finance:v1', JSON.stringify(legacy)]]);
+  class JanuaryDate extends Date {
+    constructor(...args) { super(...(args.length ? args : [2027, 0, 2])); }
+    static now() { return new JanuaryDate().getTime(); }
+  }
+  const f = loadFinance({Date: JanuaryDate, localStorage: {
+    getItem: k => store.get(k) || null, setItem: (k,v) => store.set(k,v), removeItem: k => store.delete(k)
+  }});
+  const d = f.getData();
+  assert.deepEqual(plain(f.getBudgetTargets(d, 2026)), {Travel: 1000, Insurance: 1600, 'Income Tax': 3330});
+  assert.deepEqual(plain(f.getBudgetTargets(d, 2027)), {});
+  assert.deepEqual(JSON.parse(store.get('finance:v1')).budgetsByYear['2026'].targets, plain(f.getBudgetTargets(d, 2026)));
+  f.setBudgetTargets(d, 2027, {Travel:1600, Insurance:1000}, 100);
+  assert.equal(f.getBudgetTargets(d, 2026).Travel, 1000);
+  assert.equal(f.getBudgetTargets(d, 2027).Travel, 1600);
+  assert.equal(d.budgets.Travel, 1000);
+});
+
+test('year budgets: sync merges different years, newer same-year snapshot wins with deletions', () => {
+  const local = baseSide({budgets: {Travel:1000}, budgetsByYear:{
+    2026: {targets:{Travel:1000}, _ts:10}, 2027: {targets:{Travel:1600}, _ts:30}
+  }});
+  const remote = baseSide({budgets: {Travel:1000}, budgetsByYear:{
+    2026: {targets:{Travel:1000, Grocery:900}, _ts:20},
+    2027: {targets:{Travel:1200, Insurance:1700}, _ts:25},
+    2028: {targets:{Travel:1800}, _ts:40}
+  }});
+  const result = F.mergeData(local, remote);
+  assert.deepEqual(plain(F.getBudgetTargets(result, 2026)), {Travel:1000, Grocery:900});
+  assert.deepEqual(plain(F.getBudgetTargets(result, 2027)), {Travel:1600});
+  assert.deepEqual(plain(F.getBudgetTargets(result, 2028)), {Travel:1800});
+  F.setBudgetTargets(result, 2026, {}, 50);
+  const stale = F.mergeData(result, baseSide({budgets:{Travel:999}}));
+  assert.deepEqual(plain(F.getBudgetTargets(stale, 2026)), {});
+  assert.deepEqual(plain(stale.budgets), {});
+  assert.deepEqual(plain(F.getBudgetTargets(stale, 2027)), {Travel:1600});
+});
+
+test('year budget summary: annual remaining and pace include actuals without a target', () => {
+  const agg = {
+    '2025-12': {Travel: 1000}, '2026-01': {Travel: 2500, School:500, TopUp:9000},
+    '2026-02': {Grocery:100, Travel:200}, '2026-03': {Grocery:250}, '2026-04': {Grocery:1000},
+    '2027-01': {Travel:3000}
+  };
+  const s = F.buildYearBudgetSummary(agg,{Travel:1000,Grocery:900},2026,'2026-03-12');
+  assert.equal(s.monthsElapsed,3);
+  assert.equal(s.totals.actual,3550);
+  assert.equal(s.totals.unbudgeted,500);
+  assert.equal(s.totals.annual,22800);
+  assert.equal(s.totals.annualRemaining,19250);
+  assert.equal(s.totals.expected,5700);
+  assert.equal(s.totals.paceRemaining,2150);
+  const travel=s.rows.find(r=>r.category==='Travel');
+  assert.equal(travel.annualRemaining,9300);
+  assert.equal(s.rows.find(r=>r.category==='School').monthly,0);
+  const past=F.buildYearBudgetSummary(agg,{Travel:1000,Grocery:900},2026,'2027-01-01');
+  assert.equal(past.monthsElapsed,12);
+  assert.equal(past.totals.actual,4550);
+  assert.equal(past.totals.annual,22800);
+  const future=F.buildYearBudgetSummary(agg,{Travel:1600},2027,'2026-12-26');
+  assert.equal(future.monthsElapsed,0);
+  assert.equal(future.totals.annualRemaining,16200);
+  const noPlan=F.buildYearBudgetSummary(agg,{},2025,'2026-12-26');
+  assert.equal(noPlan.hasBudget,false);
+  assert.equal(noPlan.totals.actual,1000);
+});
+
+test('budget editor: clone previous year, edit next year, switch safely, and actually save', () => {
+  const fields = new Map();
+  function elem(id) {
+    if (!fields.has(id)) fields.set(id,{value:'',classList:{add(){},remove(){}},style:{},addEventListener(){}});
+    return fields.get(id);
+  }
+  const body = elem('expenseBudgetBody');
+  Object.defineProperty(body,'innerHTML',{set(html) {
+    for (const match of html.matchAll(/<input[^>]*id="([^"]+)"[^>]*value="([^"]*)"/g)) elem(match[1]).value=match[2];
+  }});
+  class FixedDate extends Date {
+    constructor(...args) { super(...(args.length ? args : [2026,11,26])); }
+    static now(){return new FixedDate().getTime();}
+  }
+  const f=loadFinance({
+    Date:FixedDate, esc:String, catColor:()=> '#123456', renderAll:()=>{}, setTimeout:()=>0,
+    document:{getElementById:id=> fields.get(id) || (['mainMenu','budgetCloneYear','budgetYearHint','toast','backdrop','expenseBudgetSheet'].includes(id) ? elem(id) : undefined)}
+  });
+  const d=f.defaultData();
+  f.setBudgetTargets(d,2026,{Travel:1000,Insurance:1600},10);
+  f.setData(d);
+  f.openExpenseBudget(2027);
+  assert.equal(elem('budgetCloneYear').hidden,false);
+  f.copyPreviousExpenseBudget();
+  const travel=[...fields.values()].find(el=>el.value===1000);
+  assert.ok(travel,'cloned Travel target');
+  travel.value='1600';
+  f.switchExpenseBudgetYear('2026');
+  assert.equal(travel.value,1000);
+  f.switchExpenseBudgetYear('2027');
+  assert.equal(travel.value,1600);
+  f.saveExpenseBudget();
+  assert.deepEqual(plain(f.getSavedData().budgetsByYear['2026'].targets),{Travel:1000,Insurance:1600});
+  assert.deepEqual(plain(f.getSavedData().budgetsByYear['2027'].targets),{Insurance:1600,Travel:1600});
+});
+
+test('year budget UI: reconciles actuals and renders distinct year-specific chart guides', () => {
+  const f=loadFinance({},true);
+  const d=f.defaultData();
+  f.setBudgetTargets(d,2026,{Travel:1000},1);
+  f.setBudgetTargets(d,2027,{Travel:1600},2);
+  const current=new Date().getFullYear();
+  f.setBudgetTargets(d,current,{Travel:1000},3);
+  d.monthlyAgg={[`${current}-01`]:{Travel:100,School:500}};
+  f.setData(d);
+  const html=f.renderYearBudgetSummary();
+  assert.match(html,/Total includes \$500 of unbudgeted spending/);
+  assert.match(html,/\$600/);
+  assert.match(html,/\$11,400/);
+  f.setBudgetTargets(d,2026,{Travel:1000},4);
+  f.setBudgetTargets(d,2027,{Travel:1600},5);
+  const chart=f.renderCategoryChart({'2026-12':{Travel:100},'2027-01':{Travel:150}},['2026-12','2027-01'],['Travel']);
+  assert.match(chart,/x1="44" y1="[^"]+" x2="108"/);
+  assert.match(chart,/x1="108" y1="[^"]+" x2="172"/);
 });

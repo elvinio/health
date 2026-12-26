@@ -119,7 +119,8 @@ Two localStorage keys:
   cpfSettings: { dateOfBirth, spouseDob, retirementAge, lifeExpectancy, ersGrowthRate, mortalityFactor, monthlyMortgage },
   retirementSettings: { inflationRate, investmentRate, retirementAge, deathAge, monthlyExpenses, annualSavings, safeWithdrawalRate },
   _deletedIds: [],
-  budgets: {},           // { [category]: amount }
+  budgets: {},           // legacy 2026 compatibility mirror; not used by the new UI
+  budgetsByYear: {},     // { YYYY: { targets: { [category]: monthly SGD }, _ts } }
   monthlyAgg: {},        // { [YYYY-MM]: { [category]: total } }
   mortgages: [],         // { id, name, principal, startDate, interestRate, tenorYears, entries: [{ id, date, type, amount, note, _ts }], _updatedAt }
   ongoingExpenses: [],   // { id, name, amount, frequency, startDate, category, accountId, note, lastAutoGenPeriod, _updatedAt }
@@ -338,7 +339,7 @@ Three bulk Drive files plus the metadata file: `finance-elvis.json` (main, gzip)
 - Accounts: prefer higher `_updatedAt`
 - Scalars/objects (termDates, eventTags, expenseCats, emailParsers, emailCatMap+emailCatDefault, cpfSettings, retirementSettings, allocationRatios, customAiPrompt, `aiReport`): last-writer-wins via the matching `_*Ts` timestamp
 - `netWorthSnapshots`: union by `key` (the capture date), prefer higher `_ts`
-- `budgets`: shallow merge (local keys win)
+- `budgetsByYear`: union by year, newest whole-year snapshot wins by `_ts` (including empty targets, so deleted categories stay deleted). Two legacy-only snapshots use the old shallow local-wins merge. `budgets` mirrors 2026 for legacy readers, never the new year.
 
 > When you add a new collection/field to `data`, add a matching merge block to `mergeData` (step 5 of "Adding a new data collection") or it will silently fail to sync.
 
@@ -387,7 +388,7 @@ Default: `DEFAULT_CATS` = `Grocery` · `Travel` · `Income Tax` · `Allowance` (
 The Expenses page has four sub-tabs switched by `switchExpSubTab(tab)`:
 - `expenses` — main expense list (default)
 - `recurring` — renders `renderOngoingListInline()`
-- `agg` — category/yearly/asset-mortgage charts + monthly cards + budget summary (`renderExpenseAggregation()`, target `#expenseAggList`). Year pills refresh the monthly category trend and cards; the all-years overview and current-year budget retain their own ranges. **Matching-month spending** independently compares January through the last completed month against the same span one year earlier. It shows recorded-month coverage, sorts categories by absolute change, and uses the app’s monthly aggregates, excluding top-ups. **Export monthly totals CSV** is independent of this chart’s date range and includes all recorded months of the previous and current calendar years, including the current (possibly partial) month. It also lists each active category’s current monthly budget in SGD once (blank month, `monthly_budget`), not historical targets. `monthly_spending` rows use `YYYY-MM`; missing months are not filled with zeroes, and `exported_on` records the device’s local export date. Top-ups and transaction details are excluded. **Export spending CSV** is generated client-side, independently of the list filters or account selection. It contains one row per current-calendar-year transaction (date, category, original amount/currency, and SGD equivalent), plus previous-calendar-year totals by category in SGD. Prior-year top-ups are excluded; the CSV never includes descriptions, account identifiers, or transaction IDs. The download is not uploaded or synced.
+- `agg` — category/yearly/asset-mortgage charts + monthly cards + budget summary (`renderExpenseAggregation()`, target `#expenseAggList`). Year pills refresh the monthly category trend and cards; the all-years overview and separately selectable budget-year summary retain their own ranges. **Matching-month spending** independently compares January through the last completed month against the same span one year earlier. It shows recorded-month coverage, sorts categories by absolute change, and uses the app’s monthly aggregates, excluding top-ups. **Export monthly totals CSV** is independent of this chart’s date range and includes all recorded months of the previous and current calendar years, including the current (possibly partial) month. It also lists each available prior/current year’s monthly budget targets in SGD once per category (blank month, `monthly_budget`, year column identifies the plan). No inferred prior-year targets. `monthly_spending` rows use `YYYY-MM`; missing months are not filled with zeroes, and `exported_on` records the device’s local export date. Top-ups and transaction details are excluded. **Export spending CSV** is generated client-side, independently of the list filters or account selection. It contains one row per current-calendar-year transaction (date, category, original amount/currency, and SGD equivalent), plus previous-calendar-year totals by category in SGD. Prior-year top-ups are excluded; the CSV never includes descriptions, account identifiers, or transaction IDs. The download is not uploaded or synced.
 - `emailrules` — renders `renderEmailRulesSubTab()`
 
 ### Analysis sub-tabs
@@ -396,6 +397,13 @@ Switched by `switchAnalysisSubTab(tab)` (`finance-app.js`):
 - `ai` — AI Financial Advisor card (`renderAiReport()`, default)
 - `mortgage` — renders `renderMortgageListInline()` (list lives in `finance-insurance.js`)
 - `power` — utility (electricity/water) records & chart (`renderPower()`); FAB adds a power record
+
+### Year-specific expense budgets
+
+- Existing undated targets are migrated once to the **2026** plan (the release year), even on late upgrade. No historical budget is inferred and no future year is automatically populated. Keep the legacy flat `budgets` mirror for compatibility, but all current UI, AI summary and exports use `getBudgetTargets(data, year)` or `budgetPlans(data)`.
+- **More → Expense Budget** or **Spending → Charts → Edit budget**: select a year; copy the previous year into a blank plan, edit monthly amounts and save. Switching years retains unsaved drafts; Save writes only changed years, and global categories, emojis and email rules are not year-specific. An explicit empty plan remains empty after sync.
+- **Spending → Charts**: a separate budget year picker shows all recorded spending, annual allowance (= monthly target × 12), and remaining balance; switch to Budget to date for pacing based on calendar months elapsed. Recorded unbudgeted expenses are included in Total and labeled; top-ups are excluded. Monthly cards and dashed chart guides use the specific month's year, never the latest year's targets.
+- Drive sync merges dated plans independently by year. Reopen/update all shared devices before changing year budgets: older clients do not understand the new field and can drop it during their own merge. The upgraded client retains its locally saved plans through subsequent legacy merges. No external data access or automatic year-budget edits are required.
 
 ### Insurance sub-tabs
 

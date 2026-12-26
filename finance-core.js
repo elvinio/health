@@ -124,7 +124,8 @@ function defaultData() {
     cpfSettings: { dateOfBirth: '', lifeExpectancy: 85, ersGrowthRate: 3.5, mortalityFactor: 1.35 },
     retirementSettings: { inflationRate: 2.5, investmentRate: 5.0, retirementAge: 62, deathAge: 85, monthlyExpenses: 3000, annualSavings: 150000, safeWithdrawalRate: 4.0 },
     _deletedIds: [],
-    budgets: {},
+    budgets: {}, // legacy 2026 mirror for re-import; use budgetsByYear for new UI
+    budgetsByYear: {}, // { YYYY: { targets: { category: monthly SGD }, _ts } }
     monthlyAgg: {},
     mortgages: [],
     ongoingExpenses: [],
@@ -144,6 +145,100 @@ function defaultData() {
     historyFileId: null,   // Drive file ID for finance-elvis-history.json. Lives in the main file (not localStorage) so it propagates to a partner and is kept out of the share code.
     _localTs: 0,           // local content version for the main store — bumped by saveData on every real edit; compared against the sync watermark (finance:wm:main) to decide if the main file is dirty. See finance-drive.js.
   };
+}
+
+// The undated budget format was replaced in December 2026. Pin its one
+// historical snapshot to that year, even if a device first upgrades in January.
+const LEGACY_BUDGET_YEAR = '2026';
+
+function cleanBudgetTargets(targets) {
+  const entries = Object.entries(targets || {}).filter(([cat, amount]) =>
+    cat && cat !== 'TopUp' && Number.isFinite(amount) && amount > 0);
+  const clean = Object.fromEntries(entries);
+  if (Object.hasOwn(clean, 'Misc')) {
+    if (!Object.hasOwn(clean, 'Income Tax')) clean['Income Tax'] = clean.Misc;
+    delete clean.Misc;
+  }
+  return clean;
+}
+
+function budgetPlans(d) {
+  const plans = Object.fromEntries(Object.entries(d.budgetsByYear || {})
+    .filter(([year, plan]) => /^\d{4}$/.test(year) && plan && typeof plan === 'object')
+    .map(([year, plan]) => [year, { targets: cleanBudgetTargets(plan.targets), _ts: Number(plan._ts) || 0 }]));
+  const legacy = cleanBudgetTargets(d.budgets);
+  if (!Object.hasOwn(plans, LEGACY_BUDGET_YEAR) && Object.keys(legacy).length) {
+    plans[LEGACY_BUDGET_YEAR] = { targets: legacy, _ts: 0 };
+  }
+  return plans;
+}
+
+function getBudgetTargets(d, year = new Date().getFullYear()) {
+  return budgetPlans(d)[String(year)]?.targets || {};
+}
+
+function setBudgetTargets(d, year, targets, ts = Date.now()) {
+  year = String(year);
+  if (!/^\d{4}$/.test(year)) return false;
+  const plans = budgetPlans(d);
+  plans[year] = { targets: cleanBudgetTargets(targets), _ts: ts };
+  d.budgetsByYear = plans;
+  d.budgets = { ...(plans[LEGACY_BUDGET_YEAR]?.targets || {}) };
+  return true;
+}
+
+function mergeBudgetPlans(local, remote) {
+  const localPlans = budgetPlans(local), remotePlans = budgetPlans(remote);
+  const merged = { ...remotePlans };
+  for (const [year, plan] of Object.entries(localPlans)) {
+    const other = merged[year];
+    // Both sides have only undated legacy data: preserve the old shallow merge.
+    // After an explicit save, a whole year's snapshot (including removals) wins.
+    if (other && plan._ts === 0 && other._ts === 0) {
+      merged[year] = { targets: { ...other.targets, ...plan.targets }, _ts: 0 };
+    } else if (!other || plan._ts >= other._ts) {
+      merged[year] = plan;
+    }
+  }
+  return merged;
+}
+
+function budgetYearOptions(d, now = new Date()) {
+  const year = now.getFullYear();
+  return [...new Set([String(year), String(year + 1),
+    ...Object.keys(budgetPlans(d)),
+    ...Object.keys(d.monthlyAgg || {}).filter(m => /^\d{4}-(0[1-9]|1[0-2])$/.test(m)).map(m => m.slice(0, 4)),
+  ])].sort((a, b) => Number(b) - Number(a));
+}
+
+function buildYearBudgetSummary(monthlyAgg, targets, year, asOf = localDateStr()) {
+  const currentYear = Number(asOf.slice(0, 4));
+  year = Number(year);
+  const monthsElapsed = year < currentYear ? 12 : year > currentYear ? 0 : Number(asOf.slice(5, 7));
+  const actuals = new Map();
+  for (const [month, cats] of Object.entries(monthlyAgg || {})) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || Number(month.slice(0, 4)) !== year) continue;
+    // The current year is year-to-date; future years can still contain recorded planned expenses.
+    if (year === currentYear && month > asOf.slice(0, 7)) continue;
+    for (const [cat, amount] of Object.entries(cats || {})) {
+      if (cat === 'TopUp' || !Number.isFinite(amount)) continue;
+      actuals.set(cat, (actuals.get(cat) || 0) + amount);
+    }
+  }
+  const budgets = cleanBudgetTargets(targets);
+  const categories = [...new Set([...Object.keys(budgets), ...actuals.keys()])];
+  const rows = categories.map(category => {
+    const monthly = Object.hasOwn(budgets, category) ? budgets[category] : 0;
+    const actual = actuals.get(category) || 0;
+    const annual = monthly * 12, expected = monthly * monthsElapsed;
+    return { category, monthly, actual, annual, expected, annualRemaining: annual - actual, paceRemaining: expected - actual };
+  }).sort((a, b) => b.monthly - a.monthly || b.actual - a.actual || a.category.localeCompare(b.category));
+  const totals = rows.reduce((sum, row) => {
+    for (const key of ['actual', 'annual', 'expected', 'annualRemaining', 'paceRemaining']) sum[key] += row[key];
+    if (!row.monthly) sum.unbudgeted += row.actual;
+    return sum;
+  }, { actual: 0, annual: 0, expected: 0, annualRemaining: 0, paceRemaining: 0, unbudgeted: 0 });
+  return { year, monthsElapsed, rows, totals, hasBudget: Object.keys(budgets).length > 0 };
 }
 
 function loadData() {
@@ -206,6 +301,11 @@ function loadData() {
     }
     if (d.emailCatMap) d.emailCatMap.forEach(r => { if (r.value === 'Misc') r.value = 'Income Tax'; });
     d.accounts.forEach(a => { if (!a._updatedAt) a._updatedAt = 0; });
+    const plans = budgetPlans(d);
+    const migrated = !d.budgetsByYear || JSON.stringify(d.budgetsByYear) !== JSON.stringify(plans);
+    d.budgetsByYear = plans;
+    d.budgets = { ...(plans[LEGACY_BUDGET_YEAR]?.targets || {}) };
+    if (migrated) saveData(d); // preserve the dated snapshot and sync it on upgrade
     return d;
   } catch { return defaultData(); }
 }

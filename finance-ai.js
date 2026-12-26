@@ -159,7 +159,7 @@ function buildAiSummary() {
   });
 
   // Budget vs actual YTD.
-  const budgets = data.budgets || {};
+  const budgets = getBudgetTargets(data, period.year);
   const monthsElapsed = new Date().getMonth() + 1;
   const budgetVsActual = Object.entries(budgets).filter(([, b]) => b > 0).map(([cat, monthly]) => ({
     cat, budgetYTD: Math.round(monthly * monthsElapsed), actualYTD: catYTD[cat] || 0

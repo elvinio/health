@@ -27,6 +27,7 @@ The app splits data across two localStorage keys and two Google Drive files to k
   "expenses": [...],
   "assets": [...],
   "budgets": {},
+  "budgetsByYear": {},
   "monthlyAgg": {},
   "historyUpdatedAt": 1747440000000,
   "_deletedIds": []
@@ -38,7 +39,8 @@ The app splits data across two localStorage keys and two Google Drive files to k
 | `accounts` | array | yes | Exactly 2 account objects |
 | `expenses` | array | yes | **Current-year expenses only** (year matches `new Date().getFullYear()`) |
 | `assets` | array | yes | Investment assets with value history |
-| `budgets` | object | no | Monthly budget limits per category. Keys are category names, values are numbers. Omit or set to `{}` if none. |
+| `budgets` | object | no | Legacy 2026 monthly target mirror. If no dated 2026 plan exists, these targets are migrated to 2026. |
+| `budgetsByYear` | object | no | Year-keyed snapshots: `{ "2027": { "targets": { "Travel": 1600 }, "_ts": 1798240000000 } }`. Values are monthly SGD targets; missing years have no plan. Preserve empty snapshots and timestamps. |
 | `monthlyAgg` | object | no | Pre-computed per-month category totals derived from **all** expenses (current + history). The app rebuilds this automatically on import, so you may set it to `{}`. |
 | `historyUpdatedAt` | number | no | Unix timestamp (ms) of the last write to the history file. Used during Drive sync to decide whether the history file needs downloading. Set to `0` or omit if history is empty. |
 | `_deletedIds` | array | no | IDs marked as deleted — prevents re-merging deleted records. Set to `[]` for fresh data. |
@@ -259,7 +261,7 @@ The `expenses` array contains entries from all years with `date` fields in `YYYY
    - `historyExpenses` = all remaining entries
 
 3. **Build the main file**:
-   - Copy `accounts`, `assets`, `budgets`, `_deletedIds` from the source unchanged.
+   - Copy `accounts`, `assets`, `budgets`, `budgetsByYear`, `_deletedIds` from the source unchanged.
    - Set `expenses` to `currentExpenses`.
    - Set `monthlyAgg` to `{}` (the app will rebuild it on next load).
    - Set `historyUpdatedAt` to the current Unix timestamp in ms **if `historyExpenses` is non-empty**, otherwise `0`.
@@ -299,6 +301,7 @@ main = {
     "expenses":        current_expenses,
     "assets":          source.get("assets", []),
     "budgets":         source.get("budgets", {}),
+    "budgetsByYear":   source.get("budgetsByYear", {}),
     "monthlyAgg":      {},
     "historyUpdatedAt": hist_ts,
     "_deletedIds":     source.get("_deletedIds", [])

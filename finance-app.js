@@ -120,7 +120,7 @@ function lineChart({
 
 function renderCategoryChart(byMonth, months, allCats) {
   if (!months.length) return '';
-  const budgets = data.budgets || {};
+  const monthBudgets = months.map(m => getBudgetTargets(data, m.slice(0, 4)));
   const TOTAL_COLOR = '#2c3e50';
   const totalHidden = _hiddenCats.has('Total');
 
@@ -130,7 +130,7 @@ function renderCategoryChart(byMonth, months, allCats) {
   allCats.forEach(cat => {
     if (_hiddenCats.has(cat)) return;
     months.forEach(m => { maxVal = Math.max(maxVal, (byMonth[m] && byMonth[m][cat]) || 0); });
-    const b = budgets[cat]; if (b > 0) maxVal = Math.max(maxVal, b);
+    monthBudgets.forEach(budgets => { const b = budgets[cat]; if (b > 0) maxVal = Math.max(maxVal, b); });
   });
   if (!totalHidden) monthlyTotals.forEach(v => { maxVal = Math.max(maxVal, v); });
   if (maxVal === 0) maxVal = 100;
@@ -150,18 +150,21 @@ function renderCategoryChart(byMonth, months, allCats) {
     .filter(Boolean);
   if (!totalHidden) series.push({ values: monthlyTotals, color: TOTAL_COLOR });
 
-  const overlayFn = (_, yPos, svgW) => allCats.map((cat, ci) => {
+  const overlayFn = (xPos, yPos) => allCats.map((cat, ci) => {
     if (_hiddenCats.has(cat)) return '';
-    const b = budgets[cat];
-    if (!b || b <= 0 || b > yMax) return '';
-    const y = yPos(b);
-    return `<line x1="44" y1="${y.toFixed(1)}" x2="${svgW - 12}" y2="${y.toFixed(1)}" stroke="${catColor(cat, ci)}" stroke-width="1.5" stroke-dasharray="4 3" opacity="0.5"/>`;
+    return monthBudgets.map((budgets, i) => {
+      const b = budgets[cat];
+      if (!b || b <= 0 || b > yMax) return '';
+      const y = yPos(b);
+      return `<line x1="${xPos(i) - 32}" y1="${y.toFixed(1)}" x2="${xPos(i) + 32}" y2="${y.toFixed(1)}" stroke="${catColor(cat, ci)}" stroke-width="1.5" stroke-dasharray="4 3" opacity="0.5"/>`;
+    }).join('');
   }).join('');
 
   const svg = lineChart({ height: 160, padT: 8, xLabels, series, yMax, overlayFn });
 
   const legend = allCats.map((cat, ci) => {
-    const b = budgets[cat];
+    const targets = [...new Set(monthBudgets.map(budgets => budgets[cat] || 0))];
+    const b = targets.length === 1 ? targets[0] : 0;
     const budgetTag = b > 0 ? ` <span style="color:var(--muted);font-weight:400">(${fmtCurrency(b)})</span>` : '';
     const hidden = _hiddenCats.has(cat);
     const itemStyle = `cursor:pointer;user-select:none;${hidden ? 'opacity:0.35;' : ''}`;
@@ -176,6 +179,7 @@ function renderCategoryChart(byMonth, months, allCats) {
     <div class="chart-title">Monthly Trend by Category</div>
     <div class="scroll-x">${svg}</div>
     <div class="chart-legend">${legend}${totalLegendItem}</div>
+    <div class="settings-hint">Dashed lines use each month’s own year budget.</div>
   </div>`;
 }
 
@@ -206,60 +210,64 @@ function renderYearlyChart() {
   </div>`;
 }
 
+let budgetSummaryYear = '';
+let budgetSummaryView = 'annual';
+
+function setBudgetSummaryYear(year) {
+  if (!budgetYearOptions(data).includes(String(year))) return;
+  budgetSummaryYear = String(year);
+  renderExpenseAggregation();
+}
+
+function setBudgetSummaryView(view) {
+  if (view !== 'annual' && view !== 'pace') return;
+  budgetSummaryView = view;
+  renderExpenseAggregation();
+}
+
 function renderYearBudgetSummary() {
-  const budgets = data.budgets || {};
-  if (!Object.keys(budgets).length) return '';
-  const curYear = String(new Date().getFullYear());
-  const monthsElapsed = new Date().getMonth() + 1;
-  const actualByCat = {};
-  Object.entries(data.monthlyAgg || {}).forEach(([month, cats]) => {
-    if (!month.startsWith(curYear + '-')) return;
-    Object.entries(cats).forEach(([cat, amt]) => {
-      actualByCat[cat] = (actualByCat[cat] || 0) + amt;
-    });
-  });
-  const entries = Object.entries(budgets).filter(([, b]) => b > 0).sort((a, b) => b[1] - a[1]);
-  const fullYearTotal = entries.reduce((s, [, b]) => s + b * 12, 0);
-  let totalExpected = 0, totalActual = 0;
-  const hb = 'border-bottom:1px solid var(--border)';
-  const hs = `text-align:right;font-size:.8rem;color:var(--muted);font-weight:600;padding:4px 0 6px`;
-  const headerCells = `
-    <span style="padding:4px 0 6px;${hb}"></span>
-    <span style="${hs};${hb}">Spending</span>
-    <span style="${hs};${hb}">Budget</span>
-    <span style="${hs};${hb}">Over/Under</span>`;
-  const rowCells = entries.map(([cat, monthlyBudget]) => {
-    const expected = monthlyBudget * monthsElapsed;
-    const actual = actualByCat[cat] || 0;
-    totalExpected += expected;
-    totalActual += actual;
-    const diff = actual - expected;
-    const over = diff > 0;
-    const diffStr = `${diff >= 0 ? '+' : ''}${fmtDollar(diff)}`;
-    const b = 'border-top:1px solid var(--border)';
-    return `
-      <span style="font-size:.9rem;padding:6px 0;${b}">${esc(cat)}</span>
-      <span style="text-align:right;font-size:.8rem;padding:6px 0;${b}">${fmtDollar(actual)}</span>
-      <span style="text-align:right;font-size:.8rem;padding:6px 0;color:var(--muted);${b}">${fmtDollar(expected)}</span>
-      <span style="text-align:right;font-size:.8rem;padding:6px 0;font-weight:700;color:${over ? 'var(--red)' : 'var(--green)'};${b}">${diffStr}</span>`;
-  }).join('');
-  const totalDiff = totalActual - totalExpected;
-  const totalOver = totalDiff > 0;
-  const totalDiffStr = `${totalDiff >= 0 ? '+' : ''}${fmtDollar(totalDiff)}`;
-  const tb = 'border-top:2px solid var(--border)';
-  const totalCells = `
-    <span style="font-size:.9rem;font-weight:700;padding:8px 0;${tb}">Total</span>
-    <span style="text-align:right;font-size:.8rem;font-weight:700;padding:8px 0;${tb}">${fmtDollar(totalActual)}</span>
-    <span style="text-align:right;font-size:.8rem;font-weight:700;padding:8px 0;color:var(--muted);${tb}">${fmtDollar(totalExpected)}</span>
-    <span style="text-align:right;font-size:.8rem;font-weight:700;padding:8px 0;color:${totalOver ? 'var(--red)' : 'var(--green)'};${tb}">${totalDiffStr}</span>`;
-  return `<div class="card" style="margin-bottom:12px">
-    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px">
-      <span style="font-weight:700;font-size:1rem">${curYear} Budget (${monthsElapsed} mo)</span>
-      <span style="font-size:.85rem;color:var(--muted)">Full year: ${fmtDollar(fullYearTotal)}</span>
+  const years = budgetYearOptions(data);
+  if (!years.includes(budgetSummaryYear)) budgetSummaryYear = String(new Date().getFullYear());
+  const year = budgetSummaryYear;
+  const summary = buildYearBudgetSummary(data.monthlyAgg, getBudgetTargets(data, year), year);
+  const { rows, totals, hasBudget, monthsElapsed } = summary;
+  const annual = budgetSummaryView === 'annual';
+  const targetKey = annual ? 'annual' : 'expected';
+  const remainingKey = annual ? 'annualRemaining' : 'paceRemaining';
+  const money = fmtDollar;
+  const row = (label, actual, target, remaining, isBudgeted, total = false) => {
+    const value = isBudgeted ? money(remaining) : '—';
+    const remainingClass = isBudgeted ? (remaining < 0 ? 'over-budget' : 'under-budget') : '';
+    return `<tr${total ? ' class="budget-total-row"' : ''}>
+      <td>${esc(label)}${!isBudgeted && !total ? '<small>Unbudgeted</small>' : ''}</td>
+      <td>${money(actual)}</td><td>${isBudgeted ? money(target) : '—'}</td>
+      <td class="${remainingClass}">${value}</td>
+    </tr>`;
+  };
+  const body = rows.map(r => row(r.category, r.actual, r[targetKey], r[remainingKey], r.monthly > 0)).join('');
+  const total = row('Total', totals.actual, totals[targetKey], totals[remainingKey], hasBudget, true);
+  return `<div class="card budget-year-card" style="margin-bottom:12px">
+    <div class="budget-year-controls">
+      <label for="budgetSummaryYear">Budget year</label>
+      <select id="budgetSummaryYear" onchange="setBudgetSummaryYear(this.value)">
+        ${years.map(y => `<option value="${y}" ${y === year ? 'selected' : ''}>${y}</option>`).join('')}
+      </select>
+      <button type="button" class="btn btn-secondary" onclick="openExpenseBudget('${year}')">Edit budget</button>
     </div>
-    <div style="display:grid;grid-template-columns:1fr repeat(3,auto);gap:0 16px;align-items:center">
-      ${headerCells}${rowCells}${totalCells}
+    <div class="budget-year-totals">
+      <div><small>Recorded spending</small><strong>${money(totals.actual)}</strong></div>
+      <div><small>Annual allowance</small><strong>${hasBudget ? money(totals.annual) : '—'}</strong></div>
+      <div><small>Year remaining</small><strong class="${hasBudget && totals.annualRemaining < 0 ? 'over-budget' : ''}">${hasBudget ? money(totals.annualRemaining) : '—'}</strong></div>
     </div>
+    <div class="filter-pills" role="group" aria-label="Budget comparison">
+      <button type="button" class="filter-pill ${annual ? 'active' : ''}" aria-pressed="${annual}" onclick="setBudgetSummaryView('annual')">Annual allowance</button>
+      <button type="button" class="filter-pill ${annual ? '' : 'active'}" aria-pressed="${!annual}" onclick="setBudgetSummaryView('pace')">Budget to date</button>
+    </div>
+    <div class="settings-hint">${annual ? 'Full-year targets less recorded spending.' : `Monthly targets × ${monthsElapsed} calendar months, including the current month for this year.`}</div>
+    ${!hasBudget ? '<div class="settings-hint">No targets for this year. Tap Edit budget to set them or copy the previous year.</div>' : ''}
+    <table class="budget-year-table"><thead><tr><th>Category</th><th>Spent</th><th>${annual ? 'Annual' : 'To date'}</th><th>Left</th></tr></thead>
+      <tbody>${body}${total}</tbody></table>
+    ${rows.some(r => r.monthly === 0 && r.actual !== 0) ? `<div class="settings-hint">Total includes ${money(totals.unbudgeted)} of unbudgeted spending.</div>` : ''}
   </div>`;
 }
 
@@ -571,21 +579,21 @@ function renderExpenseAggregation() {
   });
 
   const assetMortgageChart = `<div id="assetMortgageChart">${renderAssetMortgageChart()}</div>`;
+  const budgetSummary = renderYearBudgetSummary();
 
   if (!Object.keys(byMonth).length) {
-    el.innerHTML = comparison + yearPillsHtml + assetMortgageChart + '<div class="empty-state"><div class="icon"><span class="material-symbols-outlined">bar_chart</span></div>No expense data yet.</div>';
+    el.innerHTML = comparison + yearPillsHtml + budgetSummary + assetMortgageChart + '<div class="empty-state"><div class="icon"><span class="material-symbols-outlined">bar_chart</span></div>No expense data yet.</div>';
     return;
   }
 
   const months = Object.keys(byMonth).sort();
   const allCats = [...new Set(Object.values(byMonth).flatMap(cats => Object.keys(cats)))].sort();
-  const budgets = data.budgets || {};
-  const totalBudget = Object.values(budgets).reduce((s, v) => s + v, 0);
-
   _chartData = { byMonth, months, allCats };
   const chart = `<div id="categoryChart">${renderCategoryChart(byMonth, months, allCats)}</div>`;
 
   const cards = [...months].reverse().map(month => {
+    const budgets = getBudgetTargets(data, month.slice(0, 4));
+    const totalBudget = Object.values(budgets).reduce((s, v) => s + v, 0);
     const cats = byMonth[month];
     const total = Object.values(cats).reduce((s, v) => s + v, 0);
     const label = new Date(month + '-01T00:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
@@ -623,7 +631,6 @@ function renderExpenseAggregation() {
   }).join('');
 
   const yearlyChart = `<div id="yearlyChart">${renderYearlyChart()}</div>`;
-  const budgetSummary = renderYearBudgetSummary();
   el.innerHTML = comparison + yearPillsHtml + budgetSummary + assetMortgageChart + chart + yearlyChart + cards;
 }
 

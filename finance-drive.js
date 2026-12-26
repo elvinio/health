@@ -429,7 +429,7 @@ function mergeData(local, remote) {
     moeInboxSeenIds: [...new Set([...(local.moeInboxSeenIds || []), ...(remote.moeInboxSeenIds || [])])],
     mortgages:       [...mortgageMap.values()],
     _deletedIds:     [...deletedIds],
-    budgets:         { ...(remote.budgets || {}), ...(local.budgets || {}) },
+    budgetsByYear:   mergeBudgetPlans(local, remote),
     netWorthSnapshots: [...nwMap.values()].sort((a, b) => a.key.localeCompare(b.key)),
 
     cpfSettings:           lww(local, remote, 'cpfSettings',        '_cpfSettingsTs',       { dateOfBirth: '' }),
@@ -464,6 +464,7 @@ function mergeData(local, remote) {
     wikiUpdatedAt: local.wikiUpdatedAt || 0,
     historyFileId: local.historyFileId || remote.historyFileId || null,
   };
+  merged.budgets = { ...(merged.budgetsByYear[LEGACY_BUDGET_YEAR]?.targets || {}) };
   recalcBalances(merged, merged.expenses);
   recalcMonthlyAgg(merged, merged.expenses);
   return merged;
