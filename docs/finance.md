@@ -417,6 +417,7 @@ Switched by `switchTaxSubTab(tab)` (`finance-expenses.js`):
 - `cpf` — CPF projection chart + recorded balances + SA-to-ERS tables
 - `assets` — asset list + allocation (same `data.assets` source)
 - `retirement` — retirement drawdown projection
+- **Tax preview:** estimate details use `calcSGTaxBreakdown()` for accumulated tax on fully consumed lower brackets and the income, marginal rate and tax in the last consumed bracket. Their sum is tax before rebate; filed tax records remain unchanged.
 - **Income:** an estimate card offers **Clone to [next income year]** when that year has no record. It creates an independent estimate with the same salary, bonus, other income, employee CPF and named reliefs, fresh IDs and timestamp. It leaves the source intact and resets the year-specific tax rebate to zero. Filed records have no itemized breakdown and cannot be cloned.
 - Optional **PIN gate** (`finance:taxPin`): `maybeShowTaxPin()` shows `taxPinOverlay` on entry until unlocked.
 

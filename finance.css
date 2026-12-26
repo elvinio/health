@@ -830,6 +830,10 @@
     font-size: 1rem; font-weight: 800; color: var(--text);
   }
   .tax-preview-row.deduction { color: var(--red); }
+  .tax-tier-row { gap: 12px; align-items: flex-start; padding: 4px 0 4px 10px; }
+  .tax-tier-row > span:last-child { white-space: nowrap; }
+  .tax-tier-caption { display: block; font-size: .75rem; margin-top: 2px; }
+
 
   .tax-mode-toggle { display: flex; gap: 0; margin-bottom: 14px; border-radius: 10px; overflow: hidden; border: 1.5px solid var(--border); }
   .tax-mode-btn {

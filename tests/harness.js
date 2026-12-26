@@ -73,7 +73,7 @@ const FILES = [
 // calling functions that read the global `data` / `historyData`.
 const FOOTER = `
 globalThis.__finance = {
-  calcSGTax, calcRetirementPlan, mergeData, getOngoingDueInfo,
+  calcSGTax, calcSGTaxBreakdown, updateTaxPreview, calcRetirementPlan, mergeData, getOngoingDueInfo,
   nextTaxYear, buildNextTaxYearRecord, cloneTaxYear, renderTaxRecords,
   getSavedData: () => JSON.parse(localStorage.getItem(STORAGE_KEY)),
   localDateStr, recalcBalances, recalcMonthlyAgg, defaultData, allExpenses, expSgd,

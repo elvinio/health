@@ -709,7 +709,8 @@ function updateTaxPreview() {
   });
   const assessable  = salary + bonus + other;
   const chargeable  = Math.max(0, assessable - cpf - totalReliefs);
-  const taxBefore   = calcSGTax(chargeable);
+  const breakdown   = calcSGTaxBreakdown(chargeable);
+  const taxBefore   = breakdown.totalTax;
   const taxPayable  = Math.max(0, taxBefore - rebate);
   if (!(salary || bonus || other || cpf || totalReliefs || rebate)) { preview.style.display = 'none'; return; }
   const effectiveRate = assessable > 0 ? (taxPayable / assessable * 100).toFixed(1) : '0.0';
@@ -718,6 +719,13 @@ function updateTaxPreview() {
   document.getElementById('pvCpf').textContent         = '−' + fmtDollar(cpf);
   document.getElementById('pvReliefs').textContent     = '−' + fmtDollar(totalReliefs);
   document.getElementById('pvChargeable').textContent  = fmtDollar(chargeable);
+  document.getElementById('pvAccumulatedBase').textContent = breakdown.lowerTierIncome > 0
+    ? `First ${fmtDollar(breakdown.lowerTierIncome)}` : 'No lower tiers';
+  document.getElementById('pvAccumulatedTax').textContent = fmtDollar(breakdown.accumulatedTax);
+  const marginalRate = +(breakdown.lastTierRate * 100).toFixed(2);
+  document.getElementById('pvLastTierBase').textContent = breakdown.lastTierIncome > 0
+    ? `${fmtDollar(breakdown.lastTierIncome)} × ${marginalRate}%` : 'No chargeable income';
+  document.getElementById('pvLastTierTax').textContent = fmtDollar(breakdown.lastTierTax);
   document.getElementById('pvTaxBefore').textContent   = fmtDollar(taxBefore);
   document.getElementById('pvRebate').textContent      = '−' + fmtDollar(rebate);
   document.getElementById('pvTaxPayable').textContent  = fmtDollar(taxPayable);

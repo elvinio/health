@@ -711,3 +711,72 @@ test('clone income: rendered action saves once, refreshes cards, and preserves s
   assert.equal(clone.reliefs[0].amount, source.reliefs[0].amount);
   assert.notEqual(clone.reliefs[0].id, source.reliefs[0].id);
 });
+
+// ── Income tax bracket breakdown ─────────────────────────────────────────
+test('tax breakdown: first $320k accumulated and remaining $30k taxed at 22%', () => {
+  const b = F.calcSGTaxBreakdown(350000);
+  assert.equal(b.lowerTierIncome, 320000);
+  closeTo(b.accumulatedTax, 44550);
+  assert.equal(b.lastTierIncome, 30000);
+  assert.equal(b.lastTierRate, 0.22);
+  closeTo(b.lastTierTax, 6600);
+  closeTo(b.totalTax, 51150);
+});
+
+test('tax breakdown: exact threshold uses the last consumed bracket, not the next one', () => {
+  const b = F.calcSGTaxBreakdown(320000);
+  assert.equal(b.lowerTierIncome, 280000);
+  assert.equal(b.lastTierIncome, 40000);
+  assert.equal(b.lastTierRate, 0.20);
+  closeTo(b.accumulatedTax, 36550);
+  closeTo(b.lastTierTax, 8000);
+  closeTo(b.totalTax, 44550);
+});
+
+test('tax breakdown: zero, tax-free income, fractional income, and top bracket', () => {
+  assert.deepEqual(plain(F.calcSGTaxBreakdown(0)), {
+    lowerTierIncome: 0, accumulatedTax: 0, lastTierIncome: 0, lastTierRate: 0, lastTierTax: 0, totalTax: 0,
+  });
+  const free = F.calcSGTaxBreakdown(20000);
+  assert.equal(free.lastTierRate, 0);
+  assert.equal(free.lastTierIncome, 20000);
+  assert.equal(free.totalTax, 0);
+  const fractional = F.calcSGTaxBreakdown(30000.50);
+  closeTo(fractional.accumulatedTax, 200);
+  closeTo(fractional.lastTierTax, 0.0175);
+  const top = F.calcSGTaxBreakdown(1100000);
+  assert.equal(top.lowerTierIncome, 1000000);
+  assert.equal(top.lastTierRate, .24);
+  closeTo(top.accumulatedTax, 199150);
+  closeTo(top.lastTierTax, 24000);
+  closeTo(top.totalTax, 223150);
+});
+
+test('tax preview: rendered details reconcile lower tiers, final tier, and rebate after input edits', () => {
+  const ids = ['taxPreview', 'taxBasicSalary', 'taxBonus', 'taxOtherIncome', 'taxCpfEmployee', 'taxRebate',
+    'pvAssessable', 'pvCpf', 'pvReliefs', 'pvChargeable', 'pvAccumulatedBase', 'pvAccumulatedTax',
+    'pvLastTierBase', 'pvLastTierTax', 'pvTaxBefore', 'pvRebate', 'pvTaxPayable', 'pvEffectiveRate'];
+  const fields = Object.fromEntries(ids.map(id => [id, {value: '', textContent: '', style: {}}]));
+  Object.assign(fields.taxBasicSalary, {value: '375000'});
+  fields.taxCpfEmployee.value = '20000';
+  fields.taxRebate.value = '200';
+  const f = loadFinance({document: {
+    getElementById: id => fields[id],
+    querySelectorAll: selector => selector === '#taxReliefsList .tax-relief-row'
+      ? [{querySelectorAll: () => [{value: 'Example'}, {value: '5000'}]}] : [],
+  }});
+  f.updateTaxPreview();
+  const dollar = n => '$' + new Intl.NumberFormat(undefined, {maximumFractionDigits: 0}).format(n);
+  assert.equal(fields.pvChargeable.textContent, dollar(350000));
+  assert.equal(fields.pvAccumulatedBase.textContent, 'First ' + dollar(320000));
+  assert.equal(fields.pvAccumulatedTax.textContent, dollar(44550));
+  assert.equal(fields.pvLastTierBase.textContent, dollar(30000) + ' × 22%');
+  assert.equal(fields.pvLastTierTax.textContent, dollar(6600));
+  assert.equal(fields.pvTaxBefore.textContent, dollar(51150));
+  assert.equal(fields.pvTaxPayable.textContent, dollar(50950));
+  fields.taxBasicSalary.value = '345000';
+  f.updateTaxPreview();
+  assert.equal(fields.pvLastTierBase.textContent, dollar(40000) + ' × 20%');
+  assert.equal(fields.pvTaxBefore.textContent, dollar(44550));
+  assert.equal(fields.pvTaxPayable.textContent, dollar(44350));
+});

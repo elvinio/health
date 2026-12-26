@@ -400,7 +400,15 @@ function showToast(msg, dur = 2500) {
 
 // ── Singapore Income Tax ──────────────────────────────────────────────────────
 function calcSGTax(chargeableIncome) {
-  if (chargeableIncome <= 0) return 0;
+  return calcSGTaxBreakdown(chargeableIncome).totalTax;
+}
+
+function calcSGTaxBreakdown(chargeableIncome) {
+  // Keep the total and the two displayed components on the same bracket calculation.
+  let lowerTierIncome = 0, accumulatedTax = 0, lastTierIncome = 0, lastTierRate = 0, lastTierTax = 0;
+  if (chargeableIncome <= 0) {
+    return { lowerTierIncome, accumulatedTax, lastTierIncome, lastTierRate, lastTierTax, totalTax: 0 };
+  }
   // IRAS resident rates, YA 2024 onwards. Bands: [width, marginalRate].
   // First $320k taper, then $320k–$500k @ 22%, $500k–$1M @ 23%, >$1M @ 24%.
   const brackets = [
@@ -409,13 +417,18 @@ function calcSGTax(chargeableIncome) {
     [40000, 0.195], [40000, 0.20], [180000, 0.22], [500000, 0.23],
     [Infinity, 0.24]
   ];
-  let remaining = chargeableIncome, tax = 0;
+  let remaining = chargeableIncome;
   for (const [band, rate] of brackets) {
     if (remaining <= 0) break;
-    tax += Math.min(remaining, band) * rate;
-    remaining -= Math.min(remaining, band);
+    lowerTierIncome += lastTierIncome;
+    accumulatedTax += lastTierTax;
+    lastTierIncome = Math.min(remaining, band);
+    lastTierRate = rate;
+    lastTierTax = lastTierIncome * rate;
+    remaining -= lastTierIncome;
   }
-  return tax;
+  return { lowerTierIncome, accumulatedTax, lastTierIncome, lastTierRate, lastTierTax,
+    totalTax: accumulatedTax + lastTierTax };
 }
 
 // ── CPF Singapore Constants ───────────────────────────────────────────────────
