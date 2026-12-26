@@ -729,6 +729,7 @@ function updateTaxPreview() {
   document.getElementById('pvTaxBefore').textContent   = fmtDollar(taxBefore);
   document.getElementById('pvRebate').textContent      = '−' + fmtDollar(rebate);
   document.getElementById('pvTaxPayable').textContent  = fmtDollar(taxPayable);
+  document.getElementById('pvMonthlyTaxPayable').textContent = fmtCurrency(taxPayable / 12, 'SGD');
   document.getElementById('pvEffectiveRate').textContent = effectiveRate + '%';
 }
 

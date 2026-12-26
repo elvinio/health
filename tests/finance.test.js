@@ -755,7 +755,7 @@ test('tax breakdown: zero, tax-free income, fractional income, and top bracket',
 test('tax preview: rendered details reconcile lower tiers, final tier, and rebate after input edits', () => {
   const ids = ['taxPreview', 'taxBasicSalary', 'taxBonus', 'taxOtherIncome', 'taxCpfEmployee', 'taxRebate',
     'pvAssessable', 'pvCpf', 'pvReliefs', 'pvChargeable', 'pvAccumulatedBase', 'pvAccumulatedTax',
-    'pvLastTierBase', 'pvLastTierTax', 'pvTaxBefore', 'pvRebate', 'pvTaxPayable', 'pvEffectiveRate'];
+    'pvLastTierBase', 'pvLastTierTax', 'pvTaxBefore', 'pvRebate', 'pvTaxPayable', 'pvMonthlyTaxPayable', 'pvEffectiveRate'];
   const fields = Object.fromEntries(ids.map(id => [id, {value: '', textContent: '', style: {}}]));
   Object.assign(fields.taxBasicSalary, {value: '375000'});
   fields.taxCpfEmployee.value = '20000';
@@ -774,9 +774,16 @@ test('tax preview: rendered details reconcile lower tiers, final tier, and rebat
   assert.equal(fields.pvLastTierTax.textContent, dollar(6600));
   assert.equal(fields.pvTaxBefore.textContent, dollar(51150));
   assert.equal(fields.pvTaxPayable.textContent, dollar(50950));
+  const monthly = n => '$' + new Intl.NumberFormat(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(n / 12);
+  assert.equal(fields.pvMonthlyTaxPayable.textContent, monthly(50950));
   fields.taxBasicSalary.value = '345000';
   f.updateTaxPreview();
   assert.equal(fields.pvLastTierBase.textContent, dollar(40000) + ' × 20%');
   assert.equal(fields.pvTaxBefore.textContent, dollar(44550));
   assert.equal(fields.pvTaxPayable.textContent, dollar(44350));
+  assert.equal(fields.pvMonthlyTaxPayable.textContent, monthly(44350));
+  fields.taxRebate.value = '50000';
+  f.updateTaxPreview();
+  assert.equal(fields.pvTaxPayable.textContent, dollar(0));
+  assert.equal(fields.pvMonthlyTaxPayable.textContent, monthly(0));
 });
