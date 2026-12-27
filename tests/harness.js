@@ -81,7 +81,7 @@ globalThis.__finance = {
   renderYearBudgetSummary: typeof renderYearBudgetSummary === "function" ? renderYearBudgetSummary : undefined,
   renderCategoryChart: typeof renderCategoryChart === "function" ? renderCategoryChart : undefined,
   localDateStr, recalcBalances, recalcMonthlyAgg, defaultData, allExpenses, expSgd,
-  expenseCategoryOptions, filterExpenseRows, buildSpendingCsv, buildMatchingMonthSpending, buildMonthlyBudgetCsv,
+  expenseCategoryOptions, filterExpenseRows, buildSpendingDrilldown, spendingMonthEnd, buildSpendingCsv, buildMatchingMonthSpending, buildMonthlyBudgetCsv,
   mergeHistoryData: (typeof mergeHistoryData !== 'undefined') ? mergeHistoryData : undefined,
   mergeWikiData: (typeof mergeWikiData !== 'undefined') ? mergeWikiData : undefined,
   setData: (v) => { data = v; },

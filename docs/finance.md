@@ -398,6 +398,11 @@ Switched by `switchAnalysisSubTab(tab)` (`finance-app.js`):
 - `mortgage` — renders `renderMortgageListInline()` (list lives in `finance-insurance.js`)
 - `power` — utility (electricity/water) records & chart (`renderPower()`); FAB adds a power record
 
+### Spending drill-down
+
+- **Spending → Charts**: tap a monthly category row/total, a data point in the monthly or yearly spending chart, a budget category/total, or an individual year's matching-month spending amount. The native dialog shows the exact matching inclusive date range, category, all accounts, SGD total and transaction details from current and archived data. Top-ups are excluded. USD entries show both base SGD and original USD. When the available transaction total does not match the aggregate, the dialog explicitly warns about missing detail rather than presenting it as complete.
+- The read-only view does not change list filters, chart state, shared data or history. **Back to charts** (or Escape) closes it and restores the original page position. When balances are hidden, drill-down amounts are masked. Use `buildSpendingDrilldown()` and `spendingDrillAttrs()` in `finance-expenses.js`; chart triggers are rendered by `finance-app.js`. Dates are local, and individual matching-month links use completed months only.
+
 ### Year-specific expense budgets
 
 - Existing undated targets are migrated once to the **2026** plan (the release year), even on late upgrade. No historical budget is inferred and no future year is automatically populated. Keep the legacy flat `budgets` mirror for compatibility, but all current UI, AI summary and exports use `getBudgetTargets(data, year)` or `budgetPlans(data)`.

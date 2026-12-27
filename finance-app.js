@@ -44,7 +44,7 @@ function fmtShort(n) {
 // ── Shared SVG line-chart builder ─────────────────────────────────────────────
 // Returns an <svg> string. Callers wrap it in a .chart-wrap div with title/legend.
 //
-// series: [{ values[], color, dash?, strokeWidth?, dotR?, valueLabels? }]
+// series: [{ values[], color, dash?, strokeWidth?, dotR?, valueLabels?, pointAttrs? }]
 // milestones: [{ index, label }] — vertical reference lines (CPF chart)
 // area: CSS color for semi-transparent fill under first series (net-worth chart)
 // overlayFn: (xPos, yPos, svgW) => svgString — injected before series lines
@@ -102,20 +102,25 @@ function lineChart({
     areaPath = `<path d="M${pts[0][0].toFixed(1)},${yPos(lo).toFixed(1)} ${pts.map(p => `L${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')} L${pts[pts.length - 1][0].toFixed(1)},${yPos(lo).toFixed(1)} Z" fill="${area}" opacity="0.08"/>`;
   }
 
-  const seriesLines = series.map(({ values, color, dash = '', strokeWidth = 2.5, dotR = 3.5, valueLabels = false }) => {
+  const seriesLines = series.map(({ values, color, dash = '', strokeWidth = 2.5, dotR = 3.5, valueLabels = false, pointAttrs }) => {
     const pts = values.map((v, i) => [xPos(i), yPos(v)]);
     const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
     const dashAttr = dash ? ` stroke-dasharray="${dash}"` : '';
-    const dots = pts.map(([cx, cy], i) =>
-      `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${dotR}" fill="${color}" stroke="#fff" stroke-width="1.5"/>` +
-      (valueLabels ? `<text x="${cx.toFixed(1)}" y="${(cy - 9).toFixed(1)}" text-anchor="middle" font-size="8" font-weight="700" fill="${color}">${fmt(values[i])}</text>` : '')
-    ).join('');
+    const dots = pts.map(([cx, cy], i) => {
+      const attrs = pointAttrs?.(i) || '';
+      return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${attrs ? Math.max(dotR, 6) : dotR}" fill="${color}" stroke="#fff" stroke-width="1.5"${attrs ? ' ' + attrs : ''}/>` +
+        (valueLabels ? `<text x="${cx.toFixed(1)}" y="${(cy - 9).toFixed(1)}" text-anchor="middle" font-size="8" font-weight="700" fill="${color}">${fmt(values[i])}</text>` : '');
+    }).join('');
     return `<path d="${d}" fill="none" stroke="${color}" stroke-width="${strokeWidth}"${dashAttr} stroke-linejoin="round" stroke-linecap="round"/>${dots}`;
   }).join('');
 
   const extras = overlayFn ? overlayFn(xPos, yPos, svgW) : '';
 
   return `<svg width="${svgW}" height="${svgH}" style="display:block">${grid}${milestoneLines}${extras}${areaPath}${seriesLines}${xAxis}</svg>`;
+}
+
+function spendingPointAttrs(from, to, cat, amount, label) {
+  return `class="spend-drill-point" role="button" tabindex="0" aria-label="${esc(label)}" ${spendingDrillAttrs(from, to, cat, amount)}`;
 }
 
 function renderCategoryChart(byMonth, months, allCats) {
@@ -146,9 +151,13 @@ function renderCategoryChart(byMonth, months, allCats) {
       values: months.map(m => (byMonth[m] && byMonth[m][cat]) || 0),
       color: catColor(cat, ci),
       strokeWidth: 2,
+      pointAttrs: i => Object.hasOwn(byMonth[months[i]] || {}, cat)
+        ? spendingPointAttrs(months[i] + '-01', spendingMonthEnd(months[i]), cat, byMonth[months[i]][cat], `View ${cat} transactions for ${months[i]}`) : '',
     })
     .filter(Boolean);
-  if (!totalHidden) series.push({ values: monthlyTotals, color: TOTAL_COLOR });
+  if (!totalHidden) series.push({ values: monthlyTotals, color: TOTAL_COLOR,
+    pointAttrs: i => spendingPointAttrs(months[i] + '-01', spendingMonthEnd(months[i]), null, monthlyTotals[i], `View all transactions for ${months[i]}`)
+  });
 
   const overlayFn = (xPos, yPos) => allCats.map((cat, ci) => {
     if (_hiddenCats.has(cat)) return '';
@@ -179,7 +188,7 @@ function renderCategoryChart(byMonth, months, allCats) {
     <div class="chart-title">Monthly Trend by Category</div>
     <div class="scroll-x">${svg}</div>
     <div class="chart-legend">${legend}${totalLegendItem}</div>
-    <div class="settings-hint">Dashed lines use each month’s own year budget.</div>
+    <div class="settings-hint">Tap a point to view transactions. Dashed lines show the month’s budget.</div>
   </div>`;
 }
 
@@ -188,7 +197,7 @@ function renderYearlyChart() {
   const years = getExpenseYears().slice().reverse(); // ascending
   if (!years.length) return '';
   const curYear = String(new Date().getFullYear());
-  const cutoff = new Date().toISOString().slice(0, 10);
+  const cutoff = localDateStr();
   const totals = years.map(y => {
     if (y === curYear)
       return data.expenses.filter(e => e.cat !== 'TopUp' && e.date <= cutoff).reduce((s, e) => s + expSgd(e), 0);
@@ -200,13 +209,15 @@ function renderYearlyChart() {
   const xLabels = years.map(y => `${y}${y === curYear ? '*' : ''}`);
   const svg = lineChart({
     height: 140, xLabelSize: 9, xLabels,
-    series: [{ values: totals, color: 'var(--primary)', dotR: 4, valueLabels: true }],
+    series: [{ values: totals, color: 'var(--primary)', dotR: 4, valueLabels: true,
+      pointAttrs: i => spendingPointAttrs(years[i] + '-01-01', years[i] === curYear ? cutoff : years[i] + '-12-31', null, totals[i], `View ${years[i]} spending transactions`)
+    }],
   });
 
   return `<div class="chart-wrap">
     <div class="chart-title">Yearly Total Spending</div>
     <div class="scroll-x">${svg}</div>
-    <div style="font-size:.72rem;color:var(--muted);margin-top:4px;padding:0 4px">* current year to date</div>
+    <div style="font-size:.72rem;color:var(--muted);margin-top:4px;padding:0 4px">* current year to date · Tap a point for transactions</div>
   </div>`;
 }
 
@@ -235,11 +246,13 @@ function renderYearBudgetSummary() {
   const targetKey = annual ? 'annual' : 'expected';
   const remainingKey = annual ? 'annualRemaining' : 'paceRemaining';
   const money = fmtDollar;
+  const from = year + '-01-01';
+  const to = year === today().slice(0, 4) ? spendingMonthEnd(today().slice(0, 7)) : year + '-12-31';
   const row = (label, actual, target, remaining, isBudgeted, total = false) => {
     const value = isBudgeted ? money(remaining) : '—';
     const remainingClass = isBudgeted ? (remaining < 0 ? 'over-budget' : 'under-budget') : '';
-    return `<tr${total ? ' class="budget-total-row"' : ''}>
-      <td>${esc(label)}${!isBudgeted && !total ? '<small>Unbudgeted</small>' : ''}</td>
+    return `<tr class="spend-drill-budget-row${total ? ' budget-total-row' : ''}" ${spendingDrillAttrs(from, to, total ? null : label, actual)}>
+      <td><button type="button" class="spend-drill-link" aria-label="${esc('View ' + label + ' transactions for ' + year)}">${esc(label)}</button>${!isBudgeted && !total ? '<small>Unbudgeted</small>' : ''}</td>
       <td>${money(actual)}</td><td>${isBudgeted ? money(target) : '—'}</td>
       <td class="${remainingClass}">${value}</td>
     </tr>`;
@@ -255,7 +268,7 @@ function renderYearBudgetSummary() {
       <button type="button" class="btn btn-secondary" onclick="openExpenseBudget('${year}')">Edit budget</button>
     </div>
     <div class="budget-year-totals">
-      <div><small>Recorded spending</small><strong>${money(totals.actual)}</strong></div>
+      <div><small>Recorded spending</small><strong>${spendingDrillButton(money(totals.actual), from, to, null, totals.actual, 'View all spending transactions for ' + year)}</strong></div>
       <div><small>Annual allowance</small><strong>${hasBudget ? money(totals.annual) : '—'}</strong></div>
       <div><small>Year remaining</small><strong class="${hasBudget && totals.annualRemaining < 0 ? 'over-budget' : ''}">${hasBudget ? money(totals.annualRemaining) : '—'}</strong></div>
     </div>
@@ -263,6 +276,7 @@ function renderYearBudgetSummary() {
       <button type="button" class="filter-pill ${annual ? 'active' : ''}" aria-pressed="${annual}" onclick="setBudgetSummaryView('annual')">Annual allowance</button>
       <button type="button" class="filter-pill ${annual ? '' : 'active'}" aria-pressed="${!annual}" onclick="setBudgetSummaryView('pace')">Budget to date</button>
     </div>
+    <div class="settings-hint">Tap a category or total to view its transactions.</div>
     <div class="settings-hint">${annual ? 'Full-year targets less recorded spending.' : `Monthly targets × ${monthsElapsed} calendar months, including the current month for this year.`}</div>
     ${!hasBudget ? '<div class="settings-hint">No targets for this year. Tap Edit budget to set them or copy the previous year.</div>' : ''}
     <table class="budget-year-table"><thead><tr><th>Category</th><th>Spent</th><th>${annual ? 'Annual' : 'To date'}</th><th>Left</th></tr></thead>
@@ -535,22 +549,28 @@ function renderMatchingMonthSpending(expanded) {
   const change = totals[year] - totals[prior];
   const percent = canCompare && !balanceHidden && totals[prior] > 0
     ? ' (' + (change > 0 ? '+' : '') + (change / totals[prior] * 100).toFixed(1) + '%)' : '';
+  const yearLink = (y, cents, cat = null) => {
+    if (!monthsRecorded[y]) return '—';
+    return spendingDrillButton(showYear(y, cents), y + '-01-01',
+      spendingMonthEnd(y + '-' + String(lastMonth).padStart(2, '0')), cat, cents / 100,
+      `View ${cat ?? 'all'} transactions for ${label} ${y}`);
+  };
 
   return `<section class="card matching-spend" aria-label="Matching-month spending">
     ${header}
     <p>${label} ${prior} vs ${label} ${year} · Completed months only · SGD</p>
     <div class="matching-spend-totals">
-      <div><span>${prior}</span><strong>${showYear(prior, totals[prior])}</strong></div>
-      <div><span>${year}</span><strong>${showYear(year, totals[year])}</strong></div>
+      <div><span>${prior}</span><strong>${yearLink(prior, totals[prior])}</strong></div>
+      <div><span>${year}</span><strong>${yearLink(year, totals[year])}</strong></div>
       <div><span>Change</span><strong>${showChange(change)}${percent}</strong></div>
     </div>
     ${hasGaps ? `<p>Months with entries: ${prior} ${monthsRecorded[prior]}/${lastMonth}, ${year} ${monthsRecorded[year]}/${lastMonth}. Missing months may mean incomplete records.</p>` : ''}
     <details id="matchingSpendCategories"${expanded ? ' open' : ''}>
-      <summary>Category differences</summary>
+      <summary>Category differences · tap an amount</summary>
       <div class="scroll-x">
         <table aria-label="Spending differences by category">
           <thead><tr><th scope="col">Category</th><th scope="col">${prior}</th><th scope="col">${year}</th><th scope="col">Change</th></tr></thead>
-          <tbody>${categories.map(row => `<tr><th scope="row">${esc(row.category)}</th><td>${showYear(prior, row.previous)}</td><td>${showYear(year, row.current)}</td><td>${showChange(row.change)}</td></tr>`).join('')}</tbody>
+          <tbody>${categories.map(row => `<tr><th scope="row">${esc(row.category)}</th><td>${yearLink(prior, row.previous, row.category)}</td><td>${yearLink(year, row.current, row.category)}</td><td>${showChange(row.change)}</td></tr>`).join('')}</tbody>
         </table>
       </div>
     </details>
@@ -599,6 +619,8 @@ function renderExpenseAggregation() {
     const label = new Date(month + '-01T00:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
     const rows = Object.entries(cats).sort((a, b) => b[1] - a[1]);
 
+    const from = month + '-01';
+    const to = spendingMonthEnd(month);
     let budgetBadge = '';
     if (totalBudget > 0) {
       const over = total > totalBudget;
@@ -609,7 +631,7 @@ function renderExpenseAggregation() {
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px">
           <div style="font-weight:700;font-size:1rem">${label}</div>
-          ${budgetBadge || `<div style="font-weight:800;font-size:1.05rem;color:var(--primary)">${fmtDollar(total)}</div>`}
+          ${spendingDrillButton(budgetBadge || `<span style="font-weight:800;font-size:1.05rem;color:var(--primary)">${fmtDollar(total)}</span>`, from, to, null, total, 'View all spending transactions for ' + label)}
         </div>
         ${rows.map(([cat, amt]) => {
           const catBudget = budgets[cat];
@@ -622,10 +644,10 @@ function renderExpenseAggregation() {
             catBadge = `<span class="${catOver ? 'over-budget' : 'under-budget'}">${fmtDollar(amt)} of ${fmtDollar(catBudget)}</span>`;
           }
           return `
-          <div style="${rowStyle}">
+          <button type="button" class="spend-drill-row" style="${rowStyle}" ${spendingDrillAttrs(from, to, cat, amt)} aria-label="${esc('View ' + cat + ' transactions for ' + label)}">
             <span style="font-size:.9rem">${esc(cat)}</span>
-            ${catBadge}
-          </div>`;
+            <span style="display:flex;align-items:center;gap:4px">${catBadge}<span class="material-symbols-outlined" aria-hidden="true">chevron_right</span></span>
+          </button>`;
         }).join('')}
       </div>`;
   }).join('');

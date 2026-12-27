@@ -1271,3 +1271,48 @@
 .budget-year-table td:not(:first-child) { white-space: nowrap; }
 .budget-year-table td small { display: block; font-size: .63rem; color: var(--muted); }
 .budget-year-table .budget-total-row { font-weight: 800; border-top: 2px solid var(--border); }
+
+
+/* ── Spending drill-down ── */
+.spend-drill-link {
+  color: inherit; background: none; border: 0; font: inherit; cursor: pointer;
+  text-align: inherit; text-decoration: underline dotted; text-underline-offset: 3px;
+  padding: 5px 0; min-height: 36px;
+}
+.spend-drill-link:focus-visible, .spend-drill-point:focus-visible {
+  outline: 2px solid var(--primary-light); outline-offset: 2px;
+}
+.spend-drill-row { width: 100%; border: 0; color: var(--text); background: none; font: inherit; cursor: pointer; text-align: left; min-height: 44px; }
+.spend-drill-row:focus-visible { outline: 2px solid var(--primary-light); outline-offset: -2px; }
+.spend-drill-row .material-symbols-outlined { font-size: 1rem; color: var(--muted); }
+.spend-drill-point { cursor: pointer; }
+.spend-drill-dialog {
+  position: fixed; inset: 0; margin: auto; width: min(100%, 640px); max-width: 100%;
+  height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0;
+  background: var(--bg); color: var(--text); overscroll-behavior: contain; overflow: hidden;
+}
+.spend-drill-dialog[open] { display: flex; flex-direction: column; }
+.spend-drill-dialog::backdrop { background: rgba(0,0,0,.45); }
+html:has(#spendingDrillDialog[open]) { overflow: hidden; }
+.spend-drill-header {
+  background: var(--card); border-bottom: 1px solid var(--border);
+  padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
+}
+.spend-drill-header .btn { margin-bottom: 10px; min-height: 44px; }
+.spend-drill-header .material-symbols-outlined { font-size: 1.1rem; }
+.spend-drill-header h2 { font-size: 1.2rem; overflow-wrap: anywhere; }
+.spend-drill-header p { color: var(--muted); font-size: .82rem; margin-top: 4px; }
+.spend-drill-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); }
+.spend-drill-summary { display: flex; gap: 16px; justify-content: space-between; }
+.spend-drill-summary small, .spend-drill-transaction small { color: var(--muted); font-size: .75rem; display: block; }
+.spend-drill-summary strong { display: block; font-size: 1.25rem; margin-top: 4px; }
+.spend-drill-warning { margin-bottom: 12px; }
+.spend-drill-day { padding: 10px 14px; }
+.spend-drill-day .date-label { margin-bottom: 3px; }
+.spend-drill-transaction { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+.spend-drill-description { display: block; font-size: .92rem; font-weight: 600; overflow-wrap: anywhere; }
+.spend-drill-amount { text-align: right; flex-shrink: 0; font-size: .9rem; }
+
+.spend-drill-budget-row { cursor: pointer; }
+.spend-drill-budget-row:hover, .spend-drill-row:hover { background-color: color-mix(in srgb, var(--primary) 5%, var(--card)); }
+.budget-year-card .spend-drill-link, .matching-spend .spend-drill-link { min-height: 36px; padding: 3px 0; }

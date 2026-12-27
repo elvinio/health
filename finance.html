@@ -254,6 +254,16 @@
   </div>
 </div>
 
+<!-- Spending drill-down: native modal preserves the chart and its scroll position. -->
+<dialog id="spendingDrillDialog" class="spend-drill-dialog" aria-labelledby="spendingDrillTitle" aria-describedby="spendingDrillPeriod">
+  <header class="spend-drill-header">
+    <button id="spendingDrillBack" type="button" class="btn btn-secondary" onclick="closeSpendingDrilldown()"><span class="material-symbols-outlined" aria-hidden="true">arrow_back</span> Back to charts</button>
+    <h2 id="spendingDrillTitle"></h2>
+    <p id="spendingDrillPeriod"></p>
+  </header>
+  <div id="spendingDrillBody" class="spend-drill-body"></div>
+</dialog>
+
 <!-- Backdrop -->
 <div class="backdrop" id="backdrop"></div>
 

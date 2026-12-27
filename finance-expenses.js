@@ -111,6 +111,111 @@ function formatDate(d) {
   return dt.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
+// ── Spending drill-down (read-only, all accounts) ─────────────────────────────
+// Dates are inclusive ISO strings. Match the chart's period, not the Expenses
+// tab filters; both current and archived transactions contribute to each total.
+function buildSpendingDrilldown(expenses, { from, to, category = null }) {
+  const rows = expenses.filter(e => e.date && e.cat && e.cat !== 'TopUp' &&
+    e.date >= from && e.date <= to && (category === null || e.cat === category))
+    .sort((a, b) => b.date.localeCompare(a.date) || (b._ts || 0) - (a._ts || 0));
+  return { rows, total: rows.reduce((sum, e) => sum + expSgd(e), 0) };
+}
+
+function spendingMonthEnd(month) {
+  const [year, m] = month.split('-').map(Number);
+  return month + '-' + String(new Date(year, m, 0).getDate()).padStart(2, '0');
+}
+
+function spendingDrillAttrs(from, to, category, expected) {
+  return `data-spend-from="${esc(from)}" data-spend-to="${esc(to)}"` +
+    (category === null ? '' : ` data-spend-category="${esc(category)}"`) +
+    ` data-spend-expected="${esc(expected)}"`;
+}
+
+function spendingDrillButton(labelHtml, from, to, category, expected, label) {
+  return `<button type="button" class="spend-drill-link" ${spendingDrillAttrs(from, to, category, expected)} aria-label="${esc(label)}">${labelHtml}</button>`;
+}
+
+let spendingDrillOrigin = null;
+function openSpendingDrilldown(trigger) {
+  const { spendFrom: from, spendTo: to, spendCategory, spendExpected } = trigger.dataset;
+  const category = spendCategory ?? null;
+  const dialog = document.getElementById('spendingDrillDialog');
+  if (dialog.open) return;
+  const { rows, total } = buildSpendingDrilldown(allExpenses(), { from, to, category });
+  const money = n => balanceHidden ? '••••' : fmtCurrency(n, 'SGD');
+  const dateLabel = d => new Date(d + 'T00:00:00').toLocaleDateString(undefined, {
+    day: 'numeric', month: 'short', year: 'numeric'
+  });
+  const monthLabel = d => new Date(d + 'T00:00:00').toLocaleDateString(undefined, {
+    month: 'long', year: 'numeric'
+  });
+  const sameMonth = from.slice(0, 7) === to.slice(0, 7) && from.endsWith('-01') && to === spendingMonthEnd(from.slice(0, 7));
+  const period = sameMonth ? monthLabel(from) : dateLabel(from) + ' – ' + dateLabel(to);
+  document.getElementById('spendingDrillTitle').textContent = category ?? 'Total spending';
+  document.getElementById('spendingDrillPeriod').textContent = period + ' · All accounts';
+  const expected = Number(spendExpected);
+  // Aggregates can be retained when archived detail has not yet synced. Do not
+  // imply the available rows explain the complete chart if the totals differ.
+  const differs = Number.isFinite(expected) && Math.abs(total - expected) > 0.1;
+  const groups = new Map();
+  rows.forEach(e => {
+    if (!groups.has(e.date)) groups.set(e.date, []);
+    groups.get(e.date).push(e);
+  });
+  const accounts = new Map((data.accounts || []).map(a => [a.id, a.name]));
+  document.getElementById('spendingDrillBody').innerHTML = `
+    <div class="card spend-drill-summary">
+      <div><small>${differs ? 'Available transaction total' : 'Recorded spending (SGD)'}</small><strong>${money(total)}</strong></div>
+      <div><small>Transactions</small><strong>${rows.length}</strong></div>
+    </div>
+    ${differs ? `<p class="settings-hint spend-drill-warning">Chart amount: ${money(expected)}. The available transaction records do not fully reconcile with this chart. Historical detail may not yet be synced.</p>` : ''}
+    ${rows.length ? [...groups].map(([date, entries]) => `<section class="card spend-drill-day">
+      <h3 class="date-label">${esc(formatDate(date))} · ${esc(date.slice(0, 4))}</h3>
+      ${entries.map(e => `<div class="spend-drill-transaction">
+        <div class="expense-left"><span class="spend-drill-description">${esc(e.desc || '(No description)')}</span>
+          <small>${esc(e.cat)}${accounts.has(e.ac) ? ' · ' + esc(accounts.get(e.ac)) : ''}</small>
+        </div>
+        <div class="spend-drill-amount"><strong>${money(expSgd(e))}</strong>
+          ${e.cur === 'USD' && !balanceHidden ? `<small>${fmtCurrency(e.amount, 'USD')}</small>` : ''}
+        </div>
+      </div>`).join('')}
+    </section>`).join('') : '<div class="empty-state">No matching transactions available.</div>'}
+  `;
+  spendingDrillOrigin = { trigger: trigger.querySelector('button') || trigger, top: window.scrollY, left: window.scrollX };
+  dialog.showModal();
+  document.getElementById('spendingDrillBody').scrollTop = 0;
+  document.getElementById('spendingDrillBack').focus({ preventScroll: true });
+}
+
+function closeSpendingDrilldown() {
+  document.getElementById('spendingDrillDialog').close();
+}
+
+document.getElementById('spendingDrillDialog').addEventListener('close', () => {
+  const origin = spendingDrillOrigin;
+  spendingDrillOrigin = null;
+  document.getElementById('spendingDrillBody').replaceChildren();
+  if (origin) {
+    if (origin.trigger.isConnected) origin.trigger.focus({ preventScroll: true });
+    window.scrollTo(origin.left, origin.top);
+  }
+});
+
+// Delegation survives chart redraws and handles native buttons plus SVG dots.
+const spendingDrillRoot = document.getElementById('expenseAggList');
+spendingDrillRoot.addEventListener('click', event => {
+  const trigger = event.target.closest('[data-spend-from]');
+  if (trigger) openSpendingDrilldown(trigger);
+});
+spendingDrillRoot.addEventListener('keydown', event => {
+  const trigger = event.target.closest('circle[data-spend-from]');
+  if (trigger && (event.key === 'Enter' || event.key === ' ')) {
+    event.preventDefault();
+    openSpendingDrilldown(trigger);
+  }
+});
+
 // ── Expense Sheet ─────────────────────────────────────────────────────────────
 // Sync the currency select + rate row. Shows the rate input only for USD and
 // defaults it to USD_DEFAULT_RATE (or a provided rate when editing).

@@ -915,3 +915,43 @@ test('year budget UI: reconciles actuals and renders distinct year-specific char
   assert.match(chart,/x1="44" y1="[^"]+" x2="108"/);
   assert.match(chart,/x1="108" y1="[^"]+" x2="172"/);
 });
+
+// Spending drill-down uses the exact chart period across current and history.
+test('drill-down: exact category/date scope, distinct accounts, FX and top-up exclusion', () => {
+  const rows = [
+    {id:'a', date:'2026-02-01', cat:'Meals', ac:'acc1', amount:12},
+    {id:'b', date:'2026-02-28', cat:'Meals', ac:'acc2', amount:10, cur:'USD', rate:1.3},
+    {id:'c', date:'2026-03-01', cat:'Meals', amount:80},
+    {id:'d', date:'2026-02-03', cat:'TopUp', amount:250},
+    {id:'e', date:'2026-02-03', cat:'Grocery', amount:30},
+    {id:'f', date:'2025-02-01', cat:'Meals', amount:4},
+    {id:'g', date:'2026-02-28', cat:'Meals', amount:5, _ts:100},
+    {id:'h', date:'2026-02-03', cat:'', amount:40},
+  ];
+  const snapshot = JSON.stringify(rows);
+  const month = F.buildSpendingDrilldown(rows, {from:'2026-02-01',to:'2026-02-28',category:'Meals'});
+  assert.deepEqual(plain(month.rows.map(e=>e.id)), ['g','b','a']);
+  assert.equal(month.total,30);
+  const total = F.buildSpendingDrilldown(rows, {from:'2026-02-01',to:'2026-02-28'});
+  assert.equal(total.total,60);
+  assert.equal(F.buildSpendingDrilldown(rows, {from:'2025-01-01',to:'2025-02-28',category:'Meals'}).total,4);
+  assert.equal(JSON.stringify(rows),snapshot);
+  assert.equal(F.spendingMonthEnd('2028-02'),'2028-02-29');
+  assert.equal(F.spendingMonthEnd('2026-02'),'2026-02-28');
+});
+
+test('drill-down: category named Total is distinct from all categories', () => {
+  const rows = [{date:'2026-01-01',cat:'Total',amount:3},{date:'2026-01-01',cat:'Other',amount:2}];
+  assert.equal(F.buildSpendingDrilldown(rows,{from:'2026-01-01',to:'2026-01-31',category:'Total'}).total,3);
+  assert.equal(F.buildSpendingDrilldown(rows,{from:'2026-01-01',to:'2026-01-31',category:null}).total,5);
+});
+
+test('drill-down: chart points include correct month, category and escaped text', () => {
+  const f=loadFinance({},true);
+  const cat='Food " & <b>';
+  const chart=f.renderCategoryChart({'2026-02':{[cat]:28},'2026-03':{Other:10}},['2026-02','2026-03'],[cat,'Other']);
+  assert.match(chart,/data-spend-from="2026-02-01" data-spend-to="2026-02-28" data-spend-category="Food &quot; &amp; &lt;b&gt;" data-spend-expected="28"/);
+  assert.match(chart,/data-spend-from="2026-03-01" data-spend-to="2026-03-31" data-spend-category="Other" data-spend-expected="10"/);
+  assert.match(chart,/data-spend-from="2026-02-01" data-spend-to="2026-02-28" data-spend-expected="28"/);
+  assert.doesNotMatch(chart,/data-spend-category="Other" data-spend-expected="0"/);
+});
