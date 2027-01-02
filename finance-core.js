@@ -441,15 +441,48 @@ function allExpenses() {
   return [...historyData.expenses, ...data.expenses];
 }
 
+// Expenses of one calendar year, judged by date rather than by which store holds
+// them — the stores can be briefly out of step around New Year.
+function expensesForYear(year) {
+  return allExpenses().filter(e => (e.date || '').startsWith(year + '-'));
+}
+
+// Current-year expenses belong in the main store, all others in history. Keeps the
+// newest copy of each id. A store "gained" when it received a row it did not
+// already hold in that version, i.e. it has something its Drive file may lack.
+function splitExpensesByYear(mainExps, histExps, curYear = String(new Date().getFullYear())) {
+  const key = e => e.id ?? e;
+  const newest = new Map();
+  const collect = (rows, fromMain) => rows.forEach(e => {
+    const ex = newest.get(key(e));
+    if (!ex || (e._ts || 0) >= (ex.e._ts || 0)) newest.set(key(e), { e, fromMain });
+  });
+  collect(histExps, false);
+  collect(mainExps, true);
+  const main = [], history = [];
+  newest.forEach(({ e, fromMain }) => {
+    const inMain = e.date ? e.date.startsWith(curYear + '-') : fromMain;
+    (inMain ? main : history).push(e);
+  });
+  const gained = (before, after) => {
+    const ts = new Map(before.map(e => [key(e), e._ts || 0]));
+    return after.some(e => !ts.has(key(e)) || ts.get(key(e)) < (e._ts || 0));
+  };
+  return { main, history, mainGained: gained(mainExps, main), historyGained: gained(histExps, history) };
+}
+
+// Re-files expenses into the right store. Needed at load and after every merge:
+// another device's file can still hold last year's rows in the main store. Only a
+// store that gained rows is marked dirty, so idle devices don't re-upload forever.
 function migrateExpenses() {
-  const curYear = String(new Date().getFullYear());
-  const past = data.expenses.filter(e => e.date && !e.date.startsWith(curYear + '-'));
-  if (!past.length) return;
-  const existingIds = new Set(historyData.expenses.map(e => e.id));
-  past.forEach(e => { if (!existingIds.has(e.id)) historyData.expenses.push(e); });
-  data.expenses = data.expenses.filter(e => !e.date || e.date.startsWith(curYear + '-'));
-  saveHistory(historyData);
-  saveData(data);
+  const split = splitExpensesByYear(data.expenses, historyData.expenses);
+  if (split.main.length === data.expenses.length && split.history.length === historyData.expenses.length &&
+      !split.mainGained && !split.historyGained) return;
+  data.expenses = split.main;
+  historyData.expenses = split.history;
+  if (split.historyGained) saveHistory(historyData);
+  else try { localStorage.setItem(HISTORY_KEY, JSON.stringify(historyData)); } catch (e) {}
+  saveData(data, split.mainGained);
 }
 
 migrateExpenses();

@@ -35,7 +35,7 @@ function renderExpenseList() {
   }
   const topSummary = renderTopCategorySummary();
   const curYear = String(new Date().getFullYear());
-  const source = filterYear === curYear ? data.expenses : historyData.expenses.filter(e => (e.date || '').startsWith(filterYear + '-'));
+  const source = expensesForYear(filterYear);
   const sorted = filterExpenseRows(source, {
     account: filterAccount, category: filterExpenseCategory, search: filterSearch,
   }).sort((a, b) => (b.date || '').localeCompare(a.date || '') || b._ts - a._ts);
@@ -322,32 +322,12 @@ document.getElementById('expenseForm').addEventListener('submit', e => {
   const curYear = String(new Date().getFullYear());
   const toHistory = !entry.date.startsWith(curYear + '-');
 
-  if (id) {
-    const inCurrent = data.expenses.some(e => e.id === id);
-    if (inCurrent && !toHistory) {
-      const idx = data.expenses.findIndex(e => e.id === id);
-      if (idx >= 0) data.expenses[idx] = entry;
-    } else if (!inCurrent && toHistory) {
-      const idx = historyData.expenses.findIndex(e => e.id === id);
-      if (idx >= 0) historyData.expenses[idx] = entry;
-      saveHistory(historyData);
-    } else if (inCurrent && toHistory) {
-      data.expenses = data.expenses.filter(e => e.id !== id);
-      historyData.expenses.push(entry);
-      saveHistory(historyData);
-    } else {
-      historyData.expenses = historyData.expenses.filter(e => e.id !== id);
-      data.expenses.push(entry);
-      saveHistory(historyData);
-    }
-  } else {
-    if (toHistory) {
-      historyData.expenses.push(entry);
-      saveHistory(historyData);
-    } else {
-      data.expenses.push(entry);
-    }
-  }
+  const wasInHistory = historyData.expenses.some(x => x.id === entry.id);
+  data.expenses = data.expenses.filter(x => x.id !== entry.id);
+  historyData.expenses = historyData.expenses.filter(x => x.id !== entry.id);
+  (toHistory ? historyData : data).expenses.push(entry);
+  if (toHistory || wasInHistory) saveHistory(historyData);
+  migrateExpenses(); // the app may have been left open across New Year
   recalcBalances(data, data.expenses);
   recalcMonthlyAgg(data, allExpenses());
   saveData(data);
@@ -362,10 +342,8 @@ function deleteExpense() {
   if (!confirm('Delete this expense?')) return;
   if (!data._deletedIds) data._deletedIds = [];
   if (!data._deletedIds.includes(id)) data._deletedIds.push(id);
-  const inCurrent = data.expenses.some(e => e.id === id);
-  if (inCurrent) {
-    data.expenses = data.expenses.filter(e => e.id !== id);
-  } else {
+  data.expenses = data.expenses.filter(e => e.id !== id);
+  if (historyData.expenses.some(e => e.id === id)) {
     historyData.expenses = historyData.expenses.filter(e => e.id !== id);
     saveHistory(historyData);
   }
@@ -409,7 +387,7 @@ function renderYearFilterPills() {
   const prevYears = years.filter(y => y !== curYear);
   const visibleYears = showHistoryPills ? years : [curYear];
   const allCollapsed = visibleYears.every(y => {
-    const source = y === curYear ? data.expenses : historyData.expenses.filter(e => e.date.startsWith(y + '-'));
+    const source = expensesForYear(y);
     return source.map(e => e.date.slice(0, 7)).filter((m, i, a) => a.indexOf(m) === i).every(m => collapsedMonths.has(m));
   });
   const collapseLabel = allCollapsed ? 'Expand All' : 'Collapse All';
@@ -437,7 +415,7 @@ function toggleHistoryPills() {
 
 
 function toggleCollapseAll() {
-  const source = filterYear === String(new Date().getFullYear()) ? data.expenses : historyData.expenses.filter(e => e.date.startsWith(filterYear + '-'));
+  const source = expensesForYear(filterYear);
   const months = [...new Set(source.map(e => e.date.slice(0, 7)))];
   const allCollapsed = months.every(m => collapsedMonths.has(m));
   if (allCollapsed) months.forEach(m => collapsedMonths.delete(m));

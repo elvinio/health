@@ -955,3 +955,35 @@ test('drill-down: chart points include correct month, category and escaped text'
   assert.match(chart,/data-spend-from="2026-02-01" data-spend-to="2026-02-28" data-spend-expected="28"/);
   assert.doesNotMatch(chart,/data-spend-category="Other" data-spend-expected="0"/);
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Year split between the main and history expense stores
+// ─────────────────────────────────────────────────────────────────────────────
+test('splitExpensesByYear: files by date, keeps the newest copy, reports gains', () => {
+  const s = plain(F.splitExpensesByYear(
+    [{ id: 'old', date: '2026-12-30', _ts: 1 }, { id: 'dup', date: '2026-12-31', _ts: 1 }, { id: 'now', date: '2027-01-01', _ts: 1 }],
+    [{ id: 'dup', date: '2026-12-31', _ts: 2 }, { id: 'planned', date: '2027-01-05', _ts: 1 }], '2027'));
+  assert.deepEqual(s.main.map(e => e.id).sort(), ['now', 'planned']);
+  assert.deepEqual(s.history.map(e => [e.id, e._ts]).sort(), [['dup', 2], ['old', 1]]);
+  assert.equal(s.mainGained, true);
+  assert.equal(s.historyGained, true);
+});
+
+test('splitExpensesByYear: dropping a stale duplicate is not a gain', () => {
+  const s = F.splitExpensesByYear(
+    [{ id: 'a', date: '2026-12-31', _ts: 1 }], [{ id: 'a', date: '2026-12-31', _ts: 2 }], '2027');
+  assert.equal(s.main.length, 0);
+  assert.equal(s.history[0]._ts, 2);
+  assert.equal(s.mainGained || s.historyGained, false);
+});
+
+test('expensesForYear: last-year rows still in the main store are listed under their own year', () => {
+  const y = new Date().getFullYear();
+  F.setData({ ...F.defaultData(), expenses: [{ id: 'a', date: `${y - 1}-12-31`, _ts: 1 }, { id: 'b', date: `${y}-01-01`, _ts: 1 }] });
+  F.setHistory({ expenses: [], powerRecords: [] });
+  assert.deepEqual(plain(F.expensesForYear(String(y))).map(e => e.id), ['b']);
+  assert.deepEqual(plain(F.expensesForYear(String(y - 1))).map(e => e.id), ['a']);
+  F.migrateExpenses();
+  assert.deepEqual(plain(F.getData().expenses).map(e => e.id), ['b']);
+  assert.deepEqual(plain(F.getHistory().expenses).map(e => e.id), ['a']);
+});

@@ -568,10 +568,8 @@ async function driveSync() {
 async function syncWithMetadata(token, metaFileId, meta) {
   const deletedSet = new Set(data._deletedIds || []);
   const startMainVer = data._localTs;
-  const startHistVer = historyData._updatedAt || 0;
   const startWikiVer = wikiData._updatedAt || 0;
   let mainPublished = false, historyPublished = false, wikiPublished = false;
-  let mainTouched = false, historyTouched = false;
 
   // ===== MAIN =====
   const mainFileId = meta.mainFileId || localStorage.getItem(MAIN_DATA_FILE_KEY);
@@ -586,7 +584,7 @@ async function syncWithMetadata(token, metaFileId, meta) {
       data._localTs = pubVer;
       const id = await uploadDataFile(token, null, data, MAIN_FILENAME, MAIN_DATA_FILE_KEY);
       meta.mainFileId = id; meta.mainUpdatedAt = pubVer;
-      mainPublished = true; mainTouched = true;
+      mainPublished = true;
       saveData(data, false);
       setWm('main', pubVer, pubVer);
     } else if (mainFileId && localDirty) {
@@ -596,9 +594,12 @@ async function syncWithMetadata(token, metaFileId, meta) {
         const merged = mergeData(data, remoteMain);
         const pubVer = Date.now();
         merged._localTs = pubVer;
-        await uploadDataFile(token, mainFileId, merged, MAIN_FILENAME, MAIN_DATA_FILE_KEY);
+        // Leave past-year rows out of the upload. They stay in `merged` until
+        // migrateExpenses() below moves them to history, which then gets published.
+        const { main: curExpenses } = splitExpensesByYear(merged.expenses, historyData.expenses);
+        await uploadDataFile(token, mainFileId, { ...merged, expenses: curExpenses }, MAIN_FILENAME, MAIN_DATA_FILE_KEY);
         meta.mainFileId = mainFileId; meta.mainUpdatedAt = pubVer;
-        mainPublished = true; mainTouched = true;
+        mainPublished = true;
         // Fold in any edits made during the upload window; if there were any, keep
         // the store dirty (≠ pubVer) so the next sync re-uploads them.
         const interim = differs(data._localTs, startMainVer);
@@ -614,14 +615,17 @@ async function syncWithMetadata(token, metaFileId, meta) {
       if (remoteMain && remoteMain.accounts) {
         const merged = mergeData(data, remoteMain);
         merged._localTs = meta.mainUpdatedAt;
-        data = merged; mainTouched = true;
+        data = merged;
         saveData(data, false);
         setWm('main', meta.mainUpdatedAt, meta.mainUpdatedAt);
       }
     }
   }
 
+  migrateExpenses();
+
   // ===== HISTORY =====
+  const startHistVer = historyData._updatedAt || 0;
   const historyFileId = meta.historyFileId || data.historyFileId || null;
   {
     const wm = getWm('history');
@@ -635,7 +639,7 @@ async function syncWithMetadata(token, metaFileId, meta) {
       const id = await uploadDataFile(token, null, historyData, HISTORY_FILENAME, null);
       meta.historyFileId = id; meta.historyUpdatedAt = pubVer;
       data.historyFileId = id;
-      historyPublished = true; historyTouched = true;
+      historyPublished = true;
       try { localStorage.setItem(HISTORY_KEY, JSON.stringify(historyData)); } catch (e) {}
       setWm('history', pubVer, pubVer);
     } else if (historyFileId && localDirty) {
@@ -650,7 +654,7 @@ async function syncWithMetadata(token, metaFileId, meta) {
         await uploadDataFile(token, historyFileId, mergedH, HISTORY_FILENAME, null);
         meta.historyFileId = historyFileId; meta.historyUpdatedAt = pubVer;
         data.historyFileId = historyFileId;
-        historyPublished = true; historyTouched = true;
+        historyPublished = true;
         const interim = differs(historyData._updatedAt || 0, startHistVer);
         historyData = interim ? mergeHistoryData(historyData, mergedH) : mergedH;
         historyData._updatedAt = interim ? Date.now() : pubVer;
@@ -665,7 +669,7 @@ async function syncWithMetadata(token, metaFileId, meta) {
         mergedH.expenses = mergedH.expenses.filter(e => !deletedSet.has(e.id));
         mergedH.powerRecords = (mergedH.powerRecords || []).filter(r => !deletedSet.has(r.id));
         mergedH._updatedAt = meta.historyUpdatedAt;
-        historyData = mergedH; historyTouched = true;
+        historyData = mergedH;
         data.historyFileId = historyFileId;
         try { localStorage.setItem(HISTORY_KEY, JSON.stringify(historyData)); } catch (e) {}
         setWm('history', meta.historyUpdatedAt, meta.historyUpdatedAt);
@@ -673,20 +677,8 @@ async function syncWithMetadata(token, metaFileId, meta) {
     }
   }
 
-  // Cross-store dedup (local-only cleanup): an expense edited across the year
-  // boundary can land in both stores. Keep the higher-_ts copy. Runs only when we
-  // touched both stores; both devices compute it identically so no re-upload needed.
-  if (mainTouched && historyTouched) {
-    const histExpById = new Map(historyData.expenses.map(e => [e.id, e]));
-    data.expenses = data.expenses.filter(e => {
-      const h = histExpById.get(e.id);
-      if (!h) return true;
-      if ((e._ts || 0) >= (h._ts || 0)) { histExpById.delete(e.id); return true; }
-      return false;
-    });
-    historyData.expenses = [...histExpById.values()];
-    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(historyData)); } catch (e) {}
-  }
+  // History may have brought in rows that belong in main, or older duplicates.
+  migrateExpenses();
 
   // ===== WIKI (only when a file is linked; no auto-creation) =====
   const wikiFileId = meta.wikiFileId || data.wikiFileId || null;
@@ -793,16 +785,11 @@ async function migrateToMetadataFile(token, metaFileId, oldRemote) {
   const histVer = Date.now();
   mergedHistory._updatedAt = histVer;
 
-  // Cross-store dedup
+  // File each expense in the right store, newest copy only.
   {
-    const histExpById = new Map(mergedHistory.expenses.map(e => [e.id, e]));
-    merged.expenses = merged.expenses.filter(e => {
-      const h = histExpById.get(e.id);
-      if (!h) return true;
-      if ((e._ts || 0) >= (h._ts || 0)) { histExpById.delete(e.id); return true; }
-      return false;
-    });
-    mergedHistory.expenses = [...histExpById.values()];
+    const split = splitExpensesByYear(merged.expenses, mergedHistory.expenses);
+    merged.expenses = split.main;
+    mergedHistory.expenses = split.history;
   }
 
   // Wiki (only if linked)
@@ -875,6 +862,7 @@ async function forceSyncHistory() {
     const remoteHistory = await downloadDataFile(token, historyFileId);
     if (!Array.isArray(remoteHistory.expenses)) throw new Error('Invalid history file format');
     setDriveStatus('Merging history…');
+    migrateExpenses();
     const mergedHistory = mergeHistoryData(historyData, remoteHistory);
     // Apply any deleted IDs from local data
     const deletedSet = new Set(data._deletedIds || []);
@@ -901,6 +889,8 @@ async function forceSyncHistory() {
     historyData = mergedHistory;
     data.historyFileId = historyFileId;
     setWm('history', pubVer, pubVer);
+    migrateExpenses();
+    recalcBalances(data, data.expenses);
     recalcMonthlyAgg(data, allExpenses());
     saveData(data, false);
     try { localStorage.setItem(HISTORY_KEY, JSON.stringify(historyData)); }

@@ -25,7 +25,7 @@ All files share a global scope. Each file may reference globals defined in files
 
 ## Service worker cache
 
-`sw.js` line 1 holds the cache version (`const CACHE = 'finance-v184';`).
+`sw.js` line 1 holds the cache version (`const CACHE = 'finance-v220';`).
 **Bump it whenever any file in the ASSETS list changes** — see the root
 `CLAUDE.md` "Service worker versioning" section for the ASSETS list and rules.
 Leaflet's CSS/JS are cached separately in `EXT_CACHE` (`finance-ext-v1`) and do
@@ -190,6 +190,10 @@ if (historyFileId && timestamps differ) {
 ```
 
 `mergeHistoryData(localH, remoteH)` (`finance-drive.js`) does a union-by-ID merge for every collection, preferring the entry with the higher `_ts`. It returns a plain object containing all collections — **it does not carry `_updatedAt`**, which is set by the caller before uploading.
+
+#### Keeping expenses in the right store
+
+`migrateExpenses()` (`finance-core.js`) re-files expenses by date — current year in `data.expenses`, everything else in `historyData.expenses` — keeping the newest copy of each ID. It runs at load and **must also run after any merge**: another device's main file can still contain last year's rows, and the union merge brings them back. UI lists should select by date with `expensesForYear(year)`, not assume a store holds only one year.
 
 #### Deletion propagation for historyData collections
 
