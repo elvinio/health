@@ -82,6 +82,10 @@ function openAccountSettings() {
       <div class="field"><label>Starting Balance</label>
         <input type="number" id="accStart${i}" value="${acc.startingBalance}" step="0.01" placeholder="0.00">
       </div>
+      <div class="field"><label>As of 1 January</label>
+        <input type="number" id="accStartYear${i}" value="${startingBalanceYear(acc)}" step="1" min="2000" max="${new Date().getFullYear()}" inputmode="numeric">
+      </div>
+      <p class="settings-hint">Later years carry forward automatically, so you only need to change this to correct it.</p>
     </div>
   `).join('') + pinSection + cpfSection + dependentsSection + tagsSection;
   openSheet('settingsSheet');
@@ -93,6 +97,8 @@ function saveAccountSettings() {
     const start = parseFloat(document.getElementById('accStart' + i).value) || 0;
     acc.name = name || acc.name;
     acc.startingBalance = start;
+    const year = parseInt(document.getElementById('accStartYear' + i).value, 10);
+    acc.startingYear = year >= 2000 && year <= new Date().getFullYear() ? year : startingBalanceYear(acc);
     acc._updatedAt = Date.now();
   });
 
@@ -149,7 +155,7 @@ function saveAccountSettings() {
     taxPinUnlocked = false;
   }
 
-  recalcBalances(data, data.expenses);
+  recalcBalances(data, allExpenses());
   saveData(data);
   closeSheet();
   renderAll();

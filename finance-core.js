@@ -112,8 +112,8 @@ let eventBusMiniPollingInterval = null;
 function defaultData() {
   return {
     accounts: [
-      { id: 'acc1', name: 'Account 1', startingBalance: 0, balance: 0, _updatedAt: 0 },
-      { id: 'acc2', name: 'Account 2', startingBalance: 0, balance: 0, _updatedAt: 0 }
+      { id: 'acc1', name: 'Account 1', startingBalance: 0, startingYear: new Date().getFullYear(), balance: 0, _updatedAt: 0 },
+      { id: 'acc2', name: 'Account 2', startingBalance: 0, startingYear: new Date().getFullYear(), balance: 0, _updatedAt: 0 }
     ],
     expenses: [],
     assets: [],
@@ -408,14 +408,27 @@ function expSgd(e) {
   return (e.cur === 'USD' && e.rate) ? e.amount * e.rate : e.amount;
 }
 
+// The year whose 1 January the account's starting balance refers to. Records saved
+// before this was stored are inferred: a figure last saved in 2027 or later is for
+// that year, anything older was the 2026 opening balance.
+function startingBalanceYear(acc) {
+  return acc.startingYear || Math.max(2026, new Date(acc._updatedAt || 0).getFullYear());
+}
+
+// Balance at the end of `through` ('YYYY' or 'YYYY-MM'). Counting every expense since
+// the starting year carries each year's closing balance into the next, and lets a late
+// edit to an old expense flow through to today's balance.
+function accountBalance(acc, expenses, through = String(new Date().getFullYear())) {
+  const from = String(startingBalanceYear(acc));
+  return expenses.reduce((bal, e) => {
+    if (e.ac !== acc.id || !e.date || e.date.slice(0, 4) < from || e.date.slice(0, through.length) > through) return bal;
+    return bal + (e.cat === 'TopUp' ? expSgd(e) : -expSgd(e));
+  }, acc.startingBalance);
+}
+
+// `expenses` must include history (allExpenses()), not just the current year.
 function recalcBalances(d, expenses) {
-  const exps = expenses !== undefined ? expenses : d.expenses;
-  d.accounts.forEach(acc => {
-    const net = exps
-      .filter(e => e.ac === acc.id)
-      .reduce((s, e) => s + (e.cat === 'TopUp' ? -expSgd(e) : expSgd(e)), 0);
-    acc.balance = acc.startingBalance - net;
-  });
+  d.accounts.forEach(acc => { acc.balance = accountBalance(acc, expenses); });
 }
 
 function recalcMonthlyAgg(d, expenses) {
@@ -486,7 +499,7 @@ function migrateExpenses() {
 }
 
 migrateExpenses();
-recalcBalances(data, data.expenses);
+recalcBalances(data, allExpenses());
 recalcMonthlyAgg(data, allExpenses());
 
 // ── Utilities ────────────────────────────────────────────────────────────────

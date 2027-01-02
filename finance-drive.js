@@ -140,6 +140,7 @@ document.getElementById('historyImportFile').addEventListener('change', e => {
       const importedExpenses = d.expenses.filter(e => !deletedSet.has(e.id));
       historyData = { expenses: importedExpenses, powerRecords: historyData.powerRecords || [], _updatedAt: d._updatedAt || Date.now() };
       data.historyUpdatedAt = historyData._updatedAt;
+      recalcBalances(data, allExpenses());
       recalcMonthlyAgg(data, allExpenses());
       saveData(data);
       saveHistory(historyData);
@@ -596,7 +597,8 @@ async function syncWithMetadata(token, metaFileId, meta) {
         merged._localTs = pubVer;
         // Leave past-year rows out of the upload. They stay in `merged` until
         // migrateExpenses() below moves them to history, which then gets published.
-        const { main: curExpenses } = splitExpensesByYear(merged.expenses, historyData.expenses);
+        const { main: curExpenses, history: pastExpenses } = splitExpensesByYear(merged.expenses, historyData.expenses);
+        recalcBalances(merged, [...pastExpenses, ...curExpenses]);
         await uploadDataFile(token, mainFileId, { ...merged, expenses: curExpenses }, MAIN_FILENAME, MAIN_DATA_FILE_KEY);
         meta.mainFileId = mainFileId; meta.mainUpdatedAt = pubVer;
         mainPublished = true;
@@ -748,7 +750,7 @@ async function syncWithMetadata(token, metaFileId, meta) {
   // ===== Commit local derived state =====
   if (data.busProxyUrl) localStorage.setItem(BUS_PROXY_URL_STORAGE, data.busProxyUrl);
   if (data.busProxyToken) localStorage.setItem(BUS_PROXY_TOKEN_STORAGE, data.busProxyToken);
-  recalcBalances(data, data.expenses);
+  recalcBalances(data, allExpenses());
   recalcMonthlyAgg(data, allExpenses());
   saveData(data, false);
   renderAll();
@@ -835,7 +837,7 @@ async function migrateToMetadataFile(token, metaFileId, oldRemote) {
   setWm('wiki', wikiVer, wikiVer);
   if (data.busProxyUrl) localStorage.setItem(BUS_PROXY_URL_STORAGE, data.busProxyUrl);
   if (data.busProxyToken) localStorage.setItem(BUS_PROXY_TOKEN_STORAGE, data.busProxyToken);
-  recalcBalances(data, data.expenses);
+  recalcBalances(data, allExpenses());
   recalcMonthlyAgg(data, allExpenses());
   saveData(data, false);
   try { localStorage.setItem(HISTORY_KEY, JSON.stringify(historyData)); } catch (e) {}
@@ -890,7 +892,7 @@ async function forceSyncHistory() {
     data.historyFileId = historyFileId;
     setWm('history', pubVer, pubVer);
     migrateExpenses();
-    recalcBalances(data, data.expenses);
+    recalcBalances(data, allExpenses());
     recalcMonthlyAgg(data, allExpenses());
     saveData(data, false);
     try { localStorage.setItem(HISTORY_KEY, JSON.stringify(historyData)); }

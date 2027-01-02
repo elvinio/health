@@ -25,7 +25,7 @@ All files share a global scope. Each file may reference globals defined in files
 
 ## Service worker cache
 
-`sw.js` line 1 holds the cache version (`const CACHE = 'finance-v220';`).
+`sw.js` line 1 holds the cache version (`const CACHE = 'finance-v221';`).
 **Bump it whenever any file in the ASSETS list changes** — see the root
 `CLAUDE.md` "Service worker versioning" section for the ASSETS list and rules.
 Leaflet's CSS/JS are cached separately in `EXT_CACHE` (`finance-ext-v1`) and do
@@ -104,12 +104,11 @@ Two localStorage keys:
 
 ```js
 {
-  accounts: [{ id, name, startingBalance, balance, _updatedAt }],
-                         // startingBalance = user-entered balance at START OF CURRENT YEAR (not account creation, not all-time).
-                         // balance = recalculated from startingBalance + current-year expenses only (data.expenses).
-                         // NEVER pass allExpenses() to recalcBalances() — that would subtract historical years' spending
-                         // from a start-of-year figure, producing a wrong (too low) balance.
-                         // recalcMonthlyAgg() is the exception — it intentionally uses allExpenses() for multi-year charts.
+  accounts: [{ id, name, startingBalance, startingYear, balance, _updatedAt }],
+                         // startingBalance = user-entered balance on 1 January of startingYear (inferred by
+                         // startingBalanceYear() on older records that lack it).
+                         // balance = startingBalance less all expenses since startingYear, up to the current year, so
+                         // closing balances carry forward with no year-end step. Always recalcBalances(data, allExpenses()).
   expenses: [],          // { id, ac, date, desc, amount, cat, cur?, rate?, _ts } — current year only; past years live in historyData.expenses. Default currency is SGD (no cur/rate); cur:'USD' carries a rate (default 1.28) and aggregation uses amount×rate (see expSgd() in finance-core.js)
   assets: [],            // { id, name, class, units, history: [{ date, value, _ts }] } — class ∈ ASSET_CLASSES; "Home (own use)" is non-investable
   events: [],            // { id, title, description, startDate, startTime, endDate, endTime, tags, reminderHours, _ts }

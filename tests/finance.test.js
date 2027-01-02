@@ -195,10 +195,10 @@ test('mergeData: netWorthSnapshots union by key, higher _ts wins', () => {
 
 test('mergeData: recomputes account balances from starting balance + expenses', () => {
   const local = baseSide({
-    accounts: [{ id: 'acc1', name: 'A', startingBalance: 1000, _updatedAt: 1 }],
-    expenses: [{ id: 'e1', ac: 'acc1', amount: 30, cat: 'Grocery', _ts: 1 }],
+    accounts: [{ id: 'acc1', name: 'A', startingBalance: 1000, startingYear: 2026, _updatedAt: 1 }],
+    expenses: [{ id: 'e1', ac: 'acc1', date: '2026-01-05', amount: 30, cat: 'Grocery', _ts: 1 }],
   });
-  const remote = baseSide({ accounts: [{ id: 'acc1', name: 'A', startingBalance: 1000, _updatedAt: 1 }] });
+  const remote = baseSide({ accounts: [{ id: 'acc1', name: 'A', startingBalance: 1000, startingYear: 2026, _updatedAt: 1 }] });
   const m = F.mergeData(local, remote);
   assert.equal(m.accounts[0].balance, 970, 'balance = starting - spend');
 });
@@ -986,4 +986,29 @@ test('expensesForYear: last-year rows still in the main store are listed under t
   F.migrateExpenses();
   assert.deepEqual(plain(F.getData().expenses).map(e => e.id), ['b']);
   assert.deepEqual(plain(F.getHistory().expenses).map(e => e.id), ['a']);
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Balance carry-forward across years
+// ─────────────────────────────────────────────────────────────────────────────
+test('accountBalance: closing balance carries into the next year', () => {
+  const acc = { id: 'acc1', startingBalance: 1000, startingYear: 2026 };
+  const exps = [
+    { ac: 'acc1', date: '2025-12-31', amount: 999, cat: 'Meals' },
+    { ac: 'acc1', date: '2026-03-01', amount: 300, cat: 'Meals' },
+    { ac: 'acc1', date: '2026-12-31', amount: 50, cat: 'TopUp' },
+    { ac: 'acc1', date: '2027-01-01', amount: 20, cat: 'Meals' },
+    { ac: 'acc2', date: '2027-01-01', amount: 7, cat: 'Meals' },
+  ];
+  assert.equal(F.accountBalance(acc, exps, '2026-03'), 700);
+  assert.equal(F.accountBalance(acc, exps, '2026'), 750);
+  assert.equal(F.accountBalance(acc, exps, '2027'), 730);
+  assert.equal(F.accountBalance({ ...acc, startingYear: 2027 }, exps, '2027'), 980);
+});
+
+test('startingBalanceYear: inferred for records without a stored year', () => {
+  assert.equal(F.startingBalanceYear({ _updatedAt: 0 }), 2026);
+  assert.equal(F.startingBalanceYear({ _updatedAt: new Date(2026, 5, 1).getTime() }), 2026);
+  assert.equal(F.startingBalanceYear({ _updatedAt: new Date(2027, 0, 2).getTime() }), 2027);
+  assert.equal(F.startingBalanceYear({ _updatedAt: new Date(2027, 0, 2).getTime(), startingYear: 2026 }), 2026);
 });

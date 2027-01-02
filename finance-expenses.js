@@ -34,7 +34,6 @@ function renderExpenseList() {
     return;
   }
   const topSummary = renderTopCategorySummary();
-  const curYear = String(new Date().getFullYear());
   const source = expensesForYear(filterYear);
   const sorted = filterExpenseRows(source, {
     account: filterAccount, category: filterExpenseCategory, search: filterSearch,
@@ -62,19 +61,11 @@ function renderExpenseList() {
     const totalSpend = monthExps.filter(e => e.cat !== 'TopUp').reduce((s, e) => s + expSgd(e), 0);
     const spendDiv = `<div><span style="${statStyle}">Spent</span><br><span style="${valStyle}">${hidden ? '••••' : fmtDollar(totalSpend)}</span></div>`;
 
-    let headerRight;
-    if (month.startsWith(curYear)) {
-      const balanceAccounts = filterAccount ? data.accounts.filter(a => a.id === filterAccount) : data.accounts;
-      const balanceDivs = balanceAccounts.map(acc => {
-        const bal = data.expenses
-          .filter(e => e.ac === acc.id && e.date && e.date.slice(0, 7) <= month)
-          .reduce((s, e) => s + (e.cat === 'TopUp' ? expSgd(e) : -expSgd(e)), acc.startingBalance);
-        return `<div><span style="${statStyle}">${esc(acc.name)}</span><br><span style="${valStyle}">${hidden ? '••••' : fmtDollar(bal)}</span></div>`;
-      }).join('');
-      headerRight = balanceDivs + spendDiv;
-    } else {
-      headerRight = spendDiv;
-    }
+    const balanceDivs = (filterAccount ? data.accounts.filter(a => a.id === filterAccount) : data.accounts)
+      .filter(acc => month.slice(0, 4) >= String(startingBalanceYear(acc)))
+      .map(acc => `<div><span style="${statStyle}">${esc(acc.name)}</span><br><span style="${valStyle}">${hidden ? '••••' : fmtDollar(accountBalance(acc, expenses, month))}</span></div>`)
+      .join('');
+    const headerRight = balanceDivs + spendDiv;
 
     const dateRows = Object.entries(dateGroups).sort(([a], [b]) => b.localeCompare(a)).map(([date, exps]) => `
       <div class="date-group">
@@ -328,7 +319,7 @@ document.getElementById('expenseForm').addEventListener('submit', e => {
   (toHistory ? historyData : data).expenses.push(entry);
   if (toHistory || wasInHistory) saveHistory(historyData);
   migrateExpenses(); // the app may have been left open across New Year
-  recalcBalances(data, data.expenses);
+  recalcBalances(data, allExpenses());
   recalcMonthlyAgg(data, allExpenses());
   saveData(data);
   closeSheet();
@@ -347,7 +338,7 @@ function deleteExpense() {
     historyData.expenses = historyData.expenses.filter(e => e.id !== id);
     saveHistory(historyData);
   }
-  recalcBalances(data, data.expenses);
+  recalcBalances(data, allExpenses());
   recalcMonthlyAgg(data, allExpenses());
   saveData(data);
   closeSheet();
@@ -674,7 +665,7 @@ function toggleMonth(month) {
 }
 
 function recalcAll() {
-  recalcBalances(data, data.expenses);
+  recalcBalances(data, allExpenses());
   recalcMonthlyAgg(data, allExpenses());
   saveData(data);
   document.getElementById('mainMenu').classList.remove('open');

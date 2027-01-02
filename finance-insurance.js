@@ -472,7 +472,7 @@ function genDueOngoingExpenses(today) {
   });
 
   if (added > 0) {
-    recalcBalances(data, data.expenses);
+    recalcBalances(data, allExpenses());
     recalcMonthlyAgg(data, allExpenses());
     saveData(data);
     renderAll();

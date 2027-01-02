@@ -54,6 +54,7 @@ The app splits data across two localStorage keys and two Google Drive files to k
   "id": "acc1",
   "name": "Alice",
   "startingBalance": 5000.00,
+  "startingYear": 2026,
   "balance": 4320.50,
   "_updatedAt": 1747440000000
 }
@@ -63,7 +64,8 @@ The app splits data across two localStorage keys and two Google Drive files to k
 |---|---|---|---|
 | `id` | string | yes | Must be exactly `"acc1"` or `"acc2"` |
 | `name` | string | yes | Display name for the account owner |
-| `startingBalance` | number | yes | Opening balance |
+| `startingBalance` | number | yes | Balance on 1 January of `startingYear` |
+| `startingYear` | number | no | Year `startingBalance` refers to. Later years carry forward from it. If omitted: the year of `_updatedAt`, but never before 2026. |
 | `balance` | number | yes | Current balance. The app recalculates this on import — set equal to `startingBalance` if unsure. |
 | `_updatedAt` | number | no | Unix timestamp (ms) of last settings change. Set to `0` or omit. |
 
