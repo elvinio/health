@@ -32,6 +32,8 @@ file to `FILES` in `harness.js`.
 - `mergeData` — Drive sync conflict resolution (union-by-id, tombstones,
   account/budget/asset/snapshot rules, balance recompute)
 - `mergeHistoryData` — past-year expenses + power-record union
+- `gcalSync` and its mappers (`gcal.test.js`) — two devices against an in-memory
+  fake of the Calendar API: derived ids, echo suppression, conflicts, deletes
 - `calcCpfProjection` / `calcRetirementPlan` — projection structure & key invariants
 
 ## Gotchas when adding tests

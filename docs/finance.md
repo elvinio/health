@@ -10,7 +10,7 @@ files + `sw.js`, all served under `/health/`.
 ## JS load order (plain `<script src>` tags, no ES modules)
 
 ```
-finance-core.js → finance-drive.js → finance-expenses.js → finance-investments.js
+finance-core.js → finance-drive.js → finance-gcal.js → finance-expenses.js → finance-investments.js
 → finance-events.js → finance-insurance.js → finance-tax.js → finance-ai.js → finance-wiki.js → finance-app.js → finance-gmail.js
 ```
 
@@ -25,7 +25,7 @@ All files share a global scope. Each file may reference globals defined in files
 
 ## Service worker cache
 
-`sw.js` line 1 holds the cache version (`const CACHE = 'finance-v223';`).
+`sw.js` line 1 holds the cache version (`const CACHE = 'finance-v224';`).
 **Bump it whenever any file in the ASSETS list changes** — see the root
 `CLAUDE.md` "Service worker versioning" section for the ASSETS list and rules.
 Leaflet's CSS/JS are cached separately in `EXT_CACHE` (`finance-ext-v1`) and do
@@ -112,6 +112,7 @@ Two localStorage keys:
   expenses: [],          // { id, ac, date, desc, amount, cat, cur?, rate?, _ts } — current year only; past years live in historyData.expenses. Default currency is SGD (no cur/rate); cur:'USD' carries a rate (default 1.28) and aggregation uses amount×rate (see expSgd() in finance-core.js)
   assets: [],            // { id, name, class, units, history: [{ date, value, _ts }] } — class ∈ ASSET_CLASSES; "Home (own use)" is non-investable
   events: [],            // { id, title, description, startDate, startTime, endDate, endTime, tags, reminderHours, _ts }
+  gcalCalendarId: null,  // shared Google Calendar id for two-way event sync (finance-gcal.js); LWW via _gcalTs
   insurances: [],        // { id, name, personInsured, startDate, contractId, details, paymentAmount, paymentFrequency, agentContacts, _updatedAt }
   taxRecords: [],        // { id, year, isHistorical, basicSalary, bonus, otherIncome, cpfEmployee, reliefs, taxRebate, _ts }
   cpfRecords: [],        // { id, year, oaBalance, saBalance, maBalance, oaInterest, saInterest, maInterest, _ts }
@@ -352,6 +353,41 @@ Three bulk Drive files plus the metadata file: `finance-elvis.json` (main, gzip)
 
 **Share code**: `makeShareCode(clientId, fileId)` encodes `base64(clientId + "||" + fileId)` — just the OAuth client ID and the **main** file ID. The history and wiki file IDs are no longer included; they ride in the main file (`data.historyFileId` / `data.wikiFileId`) and propagate on the partner's first sync. `applyConnectCode()` parses 2 parts but still tolerates a legacy 3rd part (old history file ID), adopting it into `data.historyFileId`.
 
+### Google Calendar sync (`finance-gcal.js`)
+
+Two-way sync between `data.events` and one shared Google Calendar. Off until a
+calendar ID is entered in **Settings → Google Calendar Sync**; the ID is stored in
+the shared main file (`data.gcalCalendarId`, LWW via `_gcalTs`), **not** in the
+share code, so both devices pick it up on their next Drive sync.
+
+- **Scope**: `getAccessToken()` adds `calendar.events` to the Drive scope only when a
+  calendar ID is set (`wantedScopes()`); `driveToken.calendar` records whether the
+  user granted it. The Google Cloud project needs the Calendar API enabled.
+- **When it runs**: inside `driveSync()` *after* `syncWithMetadata()` (so it sees the
+  partner's edits and the shared ID); if it changed anything, `syncCalendarStep()`
+  publishes to Drive straight away. Between the daily auto-syncs,
+  `maybeCalendarQuickSync()` does an incremental pull on app open (at most every
+  30 min) and runs a full `driveSync()` only when that pull changed something.
+- **Ids** (no lookup table, nothing written back): PWA-first event → Calendar id
+  `hex(pwaId)` plus `extendedProperties.private.pwaId`; Calendar-first event (e.g.
+  added by an assistant through Google Calendar) → PWA id `'gc' + calendarId`. Both
+  devices derive the same id, so Drive's union-by-id merge never duplicates.
+- **Per-device state** (localStorage, keyed by calendar id): `finance:gcal:token:<cal>`
+  (incremental `syncToken`; 410 → full resync) and `finance:gcal:state:<cal>`
+  (`{ [pwaId]: { h, etag } }` — content hash and etag at last sync).
+- **Pull**: same etag → skip (own echo); identical content → record state only;
+  otherwise apply Calendar's fields unless the PWA record also changed *and* is
+  newer than Calendar's `updated`. Pulled changes take `_ts = max(updated, _ts+1)`.
+  Tags are never touched by a pull. Recurring Calendar events are ignored.
+- **Push**: records whose content hash differs from state. Update = `PUT` with
+  `If-Match`; new = `POST` with the derived id. 412/409 → refetch and resolve by
+  timestamp. Events that ended more than 90 days ago are not pushed unless already synced.
+- **Deletes**: PWA deletes (`_deletedIds`) → Calendar `DELETE`; a cancelled Calendar
+  event → removed from `data.events` and tombstoned in `_deletedIds`.
+- **Mapping**: both times at midnight (blank time) ↔ all-day event (Calendar end
+  date exclusive); `reminderHours` ↔ one popup override (Calendar default reminders
+  keep the PWA's value); descriptions edited on the web are stripped to plain text.
+
 ### AI Financial Advisor (`finance-ai.js`)
 
 A card at the top of the **Analysis** tab. It computes derived metrics and a
@@ -469,9 +505,10 @@ Theme preference stored in `localStorage` under `finance:theme`.
 4. Apply balance visibility from localStorage
 5. `updateDriveSyncBtn()`
 6. `scheduleEventReminders()`
-7. Check URL params: `?add=1` → open expense sheet; `?addevent=1` → open event sheet
-8. Register service worker (`./sw.js`)
-9. Attach `refreshPwaCache()` handler
+7. `maybeAutoSync()` then `maybeCalendarQuickSync()`
+8. Check URL params: `?add=1` → open expense sheet; `?addevent=1` → open event sheet
+9. Register service worker (`./sw.js`)
+10. Attach `refreshPwaCache()` handler
 
 > Recurring expenses are **never** auto-generated on startup — they are created only via the "Generate this month" button (`manualGenOngoingExpenses()`) on Expenses › Recurring.
 

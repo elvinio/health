@@ -59,6 +59,13 @@ function openAccountSettings() {
       <div class="field">
         <input type="text" id="eventTagsInput" value="${esc((data.eventTags || []).join(', '))}" placeholder="Work, Personal, Travel">
       </div>
+    </div>
+    <div class="settings-section">
+      <div class="section-heading">Google Calendar Sync</div>
+      <p class="settings-hint">Calendar ID of a shared Google Calendar (Google Calendar → calendar settings → Integrate calendar). Events sync both ways on every Drive sync; tags stay in the app. Saved in the shared file, so the partner device uses the same calendar. Leave blank to turn off.</p>
+      <div class="field">
+        <input type="text" id="gcalCalendarIdInput" value="${esc(data.gcalCalendarId || '')}" placeholder="xxxx@group.calendar.google.com" autocapitalize="off" autocorrect="off" spellcheck="false">
+      </div>
     </div>`;
 
   const pinSet = !!localStorage.getItem('finance:taxPin');
@@ -113,6 +120,12 @@ function saveAccountSettings() {
   const tagsRaw = (document.getElementById('eventTagsInput').value || '').trim();
   data.eventTags = tagsRaw ? tagsRaw.split(',').map(t => t.trim()).filter(Boolean) : [];
   data._eventTagsTs = Date.now();
+
+  const calIdEl = document.getElementById('gcalCalendarIdInput');
+  if (calIdEl) {
+    const calId = (calIdEl.value || '').trim() || null;
+    if (calId !== (data.gcalCalendarId || null)) { data.gcalCalendarId = calId; data._gcalTs = Date.now(); }
+  }
 
   // Dependents — read existing rows plus the two blank ones rendered
   const oldDeps = data.dependents || [];

@@ -1,10 +1,11 @@
-const CACHE = 'finance-v223';
+const CACHE = 'finance-v224';
 const EXT_CACHE = 'finance-ext-v1';
 const ASSETS = [
   '/health/finance.html',
   '/health/finance.css',
   '/health/finance-core.js',
   '/health/finance-drive.js',
+  '/health/finance-gcal.js',
   '/health/finance-expenses.js',
   '/health/finance-investments.js',
   '/health/finance-events.js',

@@ -67,6 +67,7 @@ const FILES = [
   'finance-insurance.js',
   'finance-tax.js',
   'finance-drive.js',
+  'finance-gcal.js',
 ];
 
 // Names re-exported to tests. Setters let a test install fixture data before
@@ -84,6 +85,7 @@ globalThis.__finance = {
   expenseCategoryOptions, filterExpenseRows, buildSpendingDrilldown, spendingMonthEnd, buildSpendingCsv, buildMatchingMonthSpending, buildMonthlyBudgetCsv,
   mergeHistoryData: (typeof mergeHistoryData !== 'undefined') ? mergeHistoryData : undefined,
   mergeWikiData: (typeof mergeWikiData !== 'undefined') ? mergeWikiData : undefined,
+  gcalSync, gcalToBody, gcalFromEvent, gcalIdForPwaId, gcalPwaIdFor, gcalHash, wantedScopes,
   accountBalance, accountYearTotals, startingBalanceYear, splitExpensesByYear, migrateExpenses, expensesForYear,
   setData: (v) => { data = v; },
   getData: () => data,
@@ -106,6 +108,7 @@ function loadFinance(overrides = {}, includeAppUi = false) {
     navigator: { serviceWorker: { register: () => Promise.resolve() }, onLine: true },
     location: { href: '', search: '', reload: () => {} },
     crypto: globalThis.crypto,
+    TextEncoder, TextDecoder, URLSearchParams,
     fetch: () => Promise.reject(new Error('fetch disabled in tests')),
     setTimeout, clearTimeout, setInterval, clearInterval,
     requestAnimationFrame: (cb) => setTimeout(cb, 0),
