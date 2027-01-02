@@ -239,3 +239,17 @@ test('calendar id rides the shared file and asks for the Calendar scope', () => 
   f.setData(f.defaultData());
   assert.doesNotMatch(f.wantedScopes(), /calendar/);
 });
+
+test('a failure part-way still saves what was pulled', async () => {
+  const cal = fakeCalendar();
+  const a = device(cal);
+  cal.addExternal({ summary: 'Swim class', start: { dateTime: '2027-01-12T10:00:00+08:00' }, end: { dateTime: '2027-01-12T11:00:00+08:00' } });
+  a.getData().events.push(pwaEvent('p1'));
+  const realFetch = cal.fetch;
+  cal.fetch = async (url, opts = {}) => ((opts.method || 'GET') === 'POST' ? { status: 500, ok: false, json: async () => ({}) } : realFetch(url, opts));
+  const b = loadFinance({ fetch: (u, o) => cal.fetch(u, o) });
+  const d = b.defaultData(); d.gcalCalendarId = CAL; d.events.push(pwaEvent('p1')); b.setData(d);
+  await assert.rejects(b.gcalSync('t'));
+  const saved = b.getSavedData();
+  assert.ok(saved.events.some((e) => e.title === 'Swim class'));
+});

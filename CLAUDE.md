@@ -32,7 +32,7 @@ deep-dive doc rather than loading both.
 | `finance-drive.js` | Import/export + Google Drive bidirectional sync (metadata file + per-file watermarks + gzipped data files) + merge logic | 960 |
 | `finance-expenses.js` | Expenses tab — render, CRUD, filters, year/account pills, sub-tab switching | 375 |
 | `finance-investments.js` | Account settings, budgets, assets, asset allocation, investment history modal | 627 |
-| `finance-gcal.js` | Two-way Google Calendar sync for events (shared calendar, derived ids, pull/push/deletes) — see `docs/finance.md` | ~365 |
+| `finance-gcal.js` | Two-way Google Calendar sync for events (shared calendar, derived ids, pull/push/deletes) — see `docs/finance.md` | ~376 |
 | `finance-events.js` | Events tab, calendar, bus panel, Leaflet map, notes, reminders | 934 |
 | `finance-insurance.js` | Insurance, medical visits, recurring expenses, mortgages | 816 |
 | `finance-tax.js` | Income tax, CPF projection, retirement planning, tax PIN | 1186 |

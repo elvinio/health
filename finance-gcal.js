@@ -204,16 +204,28 @@ function gcalError(what, r) {
 }
 
 // ── Sync ──────────────────────────────────────────────────────────────────────
-// Pull then push. Mutates the global `data` (events + _deletedIds) and returns
-// { changed, pulled, pushed, deleted }. The caller persists and publishes data.
+// Pull then push. Mutates the global `data` (events + _deletedIds), saves it locally
+// when anything changed, and returns { changed, pulled, pushed, deleted }. The caller
+// publishes to Drive.
 async function gcalSync(token) {
+  const stats = { changed: false, pulled: 0, pushed: 0, deleted: 0 };
+  if (!data.gcalCalendarId) return stats;
+  try {
+    await gcalSyncRun(token, stats);
+  } finally {
+    // The per-device state is saved as it goes; persist the events with it so a
+    // failure part-way can't leave state claiming a record this device never kept.
+    if (stats.changed) saveData(data);
+  }
+  return stats;
+}
+
+async function gcalSyncRun(token, stats) {
   const calId = data.gcalCalendarId;
-  if (!calId) return { changed: false, pulled: 0, pushed: 0, deleted: 0 };
   if (!data.events) data.events = [];
   if (!data._deletedIds) data._deletedIds = [];
   const state = gcalLoadState(calId);
   const deleted = new Set(data._deletedIds);
-  const stats = { changed: false, pulled: 0, pushed: 0, deleted: 0 };
   const byId = () => new Map(data.events.map(ev => [ev.id, ev]));
   const toDeleteRemote = new Set();
 
@@ -347,7 +359,6 @@ async function gcalSync(token) {
   gcalSaveState(calId, state);
   if (nextSyncToken) localStorage.setItem(gcalTokenKey(calId), nextSyncToken);
   localStorage.setItem(GCAL_LAST_SYNC_KEY, String(Date.now()));
-  return stats;
 }
 
 function gcalRefreshEventsUi() {
