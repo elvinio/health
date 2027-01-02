@@ -32,6 +32,7 @@ deep-dive doc rather than loading both.
 | `finance-drive.js` | Import/export + Google Drive bidirectional sync (metadata file + per-file watermarks + gzipped data files) + merge logic | 960 |
 | `finance-expenses.js` | Expenses tab — render, CRUD, filters, year/account pills, sub-tab switching | 375 |
 | `finance-investments.js` | Account settings, budgets, assets, asset allocation, investment history modal | 627 |
+| `finance-gcal.js` | Two-way Google Calendar sync for events (shared calendar, derived ids, pull/push/deletes) — see `docs/finance.md` | ~365 |
 | `finance-events.js` | Events tab, calendar, bus panel, Leaflet map, notes, reminders | 934 |
 | `finance-insurance.js` | Insurance, medical visits, recurring expenses, mortgages | 816 |
 | `finance-tax.js` | Income tax, CPF projection, retirement planning, tax PIN | 1186 |
@@ -79,8 +80,8 @@ deep-dive doc rather than loading both.
 **Bump the cache version whenever any file in that worker's ASSETS list is
 modified** — otherwise users keep being served stale cached files after deploy.
 
-- **Finance** — `sw.js` line 1: `const CACHE = 'finance-v223';` (increment the
-  number). ASSETS list (20 files) and the `EXT_CACHE` note are in `docs/finance.md`.
+- **Finance** — `sw.js` line 1: `const CACHE = 'finance-v224';` (increment the
+  number). ASSETS list (21 files) and the `EXT_CACHE` note are in `docs/finance.md`.
 - **Tracker** — `sw-tracker.js` line 1: `const CACHE = 'health-tracker-v13';`.
   ASSETS = `tracker.html`, `tracker-chat.js`, `tracker-radio.js`.
 
@@ -97,10 +98,10 @@ npm test                       # → node --test tests/*.test.js
 node --test tests/*.test.js    # equivalent
 ```
 
-**How it works** — the app ships as plain `<script src>` files with no module exports, so they can't be `require()`d. `tests/harness.js` concatenates the **pure-logic** files (`finance-core`, `-investments`, `-insurance`, `-tax`, `-drive`), runs them once inside a Node `vm` sandbox with lightweight browser stubs (`document`, `localStorage`, `navigator`, …), and exposes the functions — plus `getData`/`setData`/`getHistory`/`setHistory` accessors for the globals — via `loadFinance()`.
+**How it works** — the app ships as plain `<script src>` files with no module exports, so they can't be `require()`d. `tests/harness.js` concatenates the **pure-logic** files (`finance-core`, `-investments`, `-insurance`, `-tax`, `-drive`, `-gcal`), runs them once inside a Node `vm` sandbox with lightweight browser stubs (`document`, `localStorage`, `navigator`, …), and exposes the functions — plus `getData`/`setData`/`getHistory`/`setHistory` accessors for the globals — via `loadFinance()`.
 
 - UI-only files (`finance-app.js`, `-events.js`, `-gmail.js`, `-ai.js`, `-expenses.js`) are **not** loaded — their bottom-of-file init would run DOM rendering / SW registration on load. If a tested function grows a dependency on one of them, add the file to `FILES` in `harness.js`.
-- **Coverage:** `calcSGTax`, `getOngoingDueInfo` (recurring date math), `mergeData`, `mergeHistoryData`, `mergeWikiData`, `calcCpfProjection`, `calcRetirementPlan`.
+- **Coverage:** `calcSGTax`, `getOngoingDueInfo` (recurring date math), `mergeData`, `mergeHistoryData`, `mergeWikiData`, `calcCpfProjection`, `calcRetirementPlan`, Google Calendar sync (`tests/gcal.test.js`, against a fake Calendar API).
 - **Gotchas when adding tests** (see `tests/README.md`): sandbox-returned values carry the vm realm's prototypes, so `assert.deepStrictEqual` fails on prototype identity — use the `plain()` JSON-round-trip helper; `calcSGTax` returns un-rounded floats — use the `closeTo()` tolerance helper.
 
 The tracker has no automated tests.

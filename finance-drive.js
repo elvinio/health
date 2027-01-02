@@ -176,6 +176,54 @@ async function maybeAutoSync() {
   try { await driveSync(); } catch (e) { /* next open retries */ }
 }
 
+// Calendar step inside driveSync. Failures are reported but never fail the Drive sync.
+async function syncCalendarStep(clientId, metaFileId) {
+  if (!data.gcalCalendarId || typeof gcalSync !== 'function') return;
+  try {
+    setDriveStatus('Syncing calendar…');
+    const token = await getAccessToken(clientId);
+    if (!driveToken.calendar) { showToast('Calendar sync skipped — Calendar access not granted', 6000); return; }
+    const stats = await gcalSync(token);
+    if (stats.changed) {
+      saveData(data);
+      gcalRefreshEventsUi();
+      setDriveStatus('Publishing calendar changes…');
+      const head = await downloadFromDrive(token, metaFileId);
+      await syncWithMetadata(token, metaFileId, normalizeMeta(head));
+    }
+    const msg = gcalSummary(stats);
+    if (msg) showToast(msg);
+  } catch (err) {
+    console.warn('[gcalSync]', err);
+    showToast('Calendar sync failed — ' + err.message, 8000);
+  }
+}
+
+// On open, between the daily Drive syncs: a cheap incremental Calendar pull so
+// events added in Google Calendar show up. A full Drive sync follows only when the
+// pull changed something, so the partner device gets it too.
+async function maybeCalendarQuickSync() {
+  const clientId = localStorage.getItem(DRIVE_CLIENT_KEY);
+  const connected = !!(localStorage.getItem(DRIVE_FILE_KEY) && clientId);
+  if (!connected || !data.gcalCalendarId || syncInFlight || typeof gcalSync !== 'function') return;
+  const last = Number(localStorage.getItem(GCAL_LAST_SYNC_KEY)) || 0;
+  if (Date.now() - last < GCAL_QUICK_SYNC_MS) return;
+  let stats = null;
+  syncInFlight = true;
+  try {
+    const token = await getAccessToken(clientId);
+    if (driveToken.calendar) stats = await gcalSync(token);
+  } catch (e) { console.warn('[gcalQuickSync]', e); }
+  finally { syncInFlight = false; }
+  if (stats && stats.changed) {
+    saveData(data);
+    gcalRefreshEventsUi();
+    const msg = gcalSummary(stats);
+    if (msg) showToast(msg);
+    try { await driveSync(); } catch (e) { /* next open retries */ }
+  }
+}
+
 // ── Google Drive ──────────────────────────────────────────────────────────────
 function openDriveMenu() {
   document.getElementById('mainMenu').classList.remove('open');
@@ -273,18 +321,29 @@ function ensureGsiLoaded() {
   });
 }
 
+// Calendar access is requested only once a calendar is set (data.gcalCalendarId),
+// so devices without Calendar sync keep the Drive-only consent.
+function wantedScopes() {
+  return (typeof data !== 'undefined' && data && data.gcalCalendarId && typeof GCAL_SCOPE !== 'undefined')
+    ? DRIVE_SCOPE + ' ' + GCAL_SCOPE : DRIVE_SCOPE;
+}
+
 async function getAccessToken(clientId) {
-  if (driveToken && driveToken.expiry > Date.now()) return driveToken.token;
+  const scope = wantedScopes();
+  if (driveToken && driveToken.expiry > Date.now() && driveToken.scope === scope) return driveToken.token;
   await ensureGsiLoaded();
   return new Promise((resolve, reject) => {
     const hint = localStorage.getItem(DRIVE_LOGIN_HINT_KEY) || '';
     const client = google.accounts.oauth2.initTokenClient({
       client_id: clientId,
-      scope: DRIVE_SCOPE,
+      scope,
+      include_granted_scopes: true,
       login_hint: hint,
       callback: resp => {
         if (resp.error) { reject(new Error(resp.error)); return; }
-        driveToken = { token: resp.access_token, expiry: Date.now() + (resp.expires_in - 30) * 1000 };
+        // The consent screen lets the user untick Calendar; remember whether it was granted.
+        const calendar = scope !== DRIVE_SCOPE && google.accounts.oauth2.hasGrantedAllScopes(resp, GCAL_SCOPE);
+        driveToken = { token: resp.access_token, expiry: Date.now() + (resp.expires_in - 30) * 1000, scope, calendar };
         resolve(resp.access_token);
       }
     });
@@ -458,6 +517,8 @@ function mergeData(local, remote) {
     busProxyToken:         lww(local, remote, 'busProxyToken',      '_busProxyTs',           ''),
     _busProxyTs:           lwwTs(local, remote, '_busProxyTs'),
     _dependentsTs:         lwwTs(local, remote, '_dependentsTs'),
+    gcalCalendarId:        lww(local, remote, 'gcalCalendarId',     '_gcalTs',               null),
+    _gcalTs:               lwwTs(local, remote, '_gcalTs'),
 
     // Wiki/history file IDs live in the main file so partners adopt them on first sync.
     // driveSync overwrites wikiUpdatedAt after it merges/uploads the wiki file.
@@ -541,6 +602,10 @@ async function driveSync() {
     } else {
       await syncWithMetadata(token, metaFileId, normalizeMeta(head));
     }
+
+    // Google Calendar runs after Drive so it sees the partner's edits and the shared
+    // calendar id; anything it changes is published straight away.
+    await syncCalendarStep(clientId, metaFileId);
 
     const now = new Date().toISOString();
     localStorage.setItem('finance:lastSync', now);

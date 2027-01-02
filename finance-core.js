@@ -142,6 +142,7 @@ function defaultData() {
     moeInboxSeenIds: [],   // ids ever ingested (incl. user-deleted) — tombstones so deleted items never reappear on the next Drive fetch
     wikiFileId: null,      // Drive file ID for the separate wiki file (recipes/shoppingLists/resumes); null = not linked
     wikiUpdatedAt: 0,      // mirror of wikiData._updatedAt — drives wiki Drive sync decisions
+    gcalCalendarId: null,  // shared Google Calendar synced with events (see finance-gcal.js); rides the shared file so both devices use it. LWW via _gcalTs.
     historyFileId: null,   // Drive file ID for finance-elvis-history.json. Lives in the main file (not localStorage) so it propagates to a partner and is kept out of the share code.
     _localTs: 0,           // local content version for the main store — bumped by saveData on every real edit; compared against the sync watermark (finance:wm:main) to decide if the main file is dirty. See finance-drive.js.
   };
@@ -284,6 +285,7 @@ function loadData() {
     if (!d.moeInboxSeenIds) d.moeInboxSeenIds = [];
     if (!('wikiFileId' in d)) d.wikiFileId = null;
     if (typeof d.wikiUpdatedAt !== 'number') d.wikiUpdatedAt = 0;
+    if (!('gcalCalendarId' in d)) d.gcalCalendarId = null;
     // Local content version for the main store (drives the sync watermark). Seed it
     // for pre-existing data so the first post-upgrade sync treats main as dirty.
     if (typeof d._localTs !== 'number') d._localTs = Date.now();
