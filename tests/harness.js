@@ -84,7 +84,7 @@ globalThis.__finance = {
   expenseCategoryOptions, filterExpenseRows, buildSpendingDrilldown, spendingMonthEnd, buildSpendingCsv, buildMatchingMonthSpending, buildMonthlyBudgetCsv,
   mergeHistoryData: (typeof mergeHistoryData !== 'undefined') ? mergeHistoryData : undefined,
   mergeWikiData: (typeof mergeWikiData !== 'undefined') ? mergeWikiData : undefined,
-  accountBalance, startingBalanceYear, splitExpensesByYear, migrateExpenses, expensesForYear,
+  accountBalance, accountYearTotals, startingBalanceYear, splitExpensesByYear, migrateExpenses, expensesForYear,
   setData: (v) => { data = v; },
   getData: () => data,
   setHistory: (v) => { historyData = v; },

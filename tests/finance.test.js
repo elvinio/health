@@ -1012,3 +1012,17 @@ test('startingBalanceYear: inferred for records without a stored year', () => {
   assert.equal(F.startingBalanceYear({ _updatedAt: new Date(2027, 0, 2).getTime() }), 2027);
   assert.equal(F.startingBalanceYear({ _updatedAt: new Date(2027, 0, 2).getTime(), startingYear: 2026 }), 2026);
 });
+
+test('accountYearTotals: totals one account and year, and reconciles to the balance', () => {
+  const acc = { id: 'acc1', startingBalance: 1000, startingYear: 2026 };
+  const exps = [
+    { ac: 'acc1', date: '2025-05-01', amount: 5, cat: 'Meals' },
+    { ac: 'acc1', date: '2026-03-01', amount: 100, cat: 'Meals', cur: 'USD', rate: 1.5 },
+    { ac: 'acc1', date: '2026-04-01', amount: 400, cat: 'TopUp' },
+    { ac: 'acc2', date: '2026-04-01', amount: 70, cat: 'TopUp' },
+    { ac: 'acc1', date: '2027-01-01', amount: 20, cat: 'Meals' },
+  ];
+  assert.deepEqual(plain(F.accountYearTotals(acc, exps, '2026')), { topUps: 400, spent: 150, closing: 1250, opening: 1000 });
+  assert.deepEqual(plain(F.accountYearTotals(acc, exps, '2027')), { topUps: 0, spent: 20, closing: 1230, opening: 1250 });
+  assert.deepEqual(plain(F.accountYearTotals(acc, exps, '2025')), { topUps: 0, spent: 5, closing: null, opening: null });
+});

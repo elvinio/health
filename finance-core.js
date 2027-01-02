@@ -426,6 +426,17 @@ function accountBalance(acc, expenses, through = String(new Date().getFullYear()
   }, acc.startingBalance);
 }
 
+// One account's calendar year: opening + topUps - spent = closing. Opening and closing
+// are null for years before the account's starting balance, where they are unknown.
+function accountYearTotals(acc, expenses, year) {
+  const rows = expenses.filter(e => e.ac === acc.id && (e.date || '').startsWith(year + '-'));
+  const sum = list => list.reduce((s, e) => s + expSgd(e), 0);
+  const topUps = sum(rows.filter(e => e.cat === 'TopUp'));
+  const spent = sum(rows.filter(e => e.cat !== 'TopUp'));
+  const closing = Number(year) >= startingBalanceYear(acc) ? accountBalance(acc, expenses, String(year)) : null;
+  return { topUps, spent, closing, opening: closing === null ? null : closing - topUps + spent };
+}
+
 // `expenses` must include history (allExpenses()), not just the current year.
 function recalcBalances(d, expenses) {
   d.accounts.forEach(acc => { acc.balance = accountBalance(acc, expenses); });

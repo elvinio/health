@@ -25,6 +25,26 @@ function renderTopCategorySummary() {
     </div>`;
 }
 
+// Per-account totals for the selected year. Ignores the account, category and search filters.
+function renderAccountYearSummary(expenses, year) {
+  const isCurrent = year === String(new Date().getFullYear());
+  const totals = data.accounts.map(acc => accountYearTotals(acc, expenses, year));
+  const money = v => v === null ? '—' : balanceHidden ? '••••' : fmtDollar(v);
+  const rows = [['Opening balance', 'opening'], ['Top-ups', 'topUps'], ['Spent', 'spent'], [isCurrent ? 'Balance' : 'Closing balance', 'closing']];
+  const head = 'padding:8px 10px;color:var(--muted);font-weight:700;font-size:.68rem;text-transform:uppercase;border-bottom:1.5px solid var(--border)';
+  return `
+    <div style="margin:0 0 14px">
+      <div style="font-size:.72rem;font-weight:700;color:var(--muted);text-transform:uppercase;margin-bottom:6px">${esc(year)} by Account</div>
+      <table style="width:100%;border-collapse:collapse;background:var(--card);border-radius:var(--radius);overflow:hidden;border:1px solid var(--border)">
+        <tr><th style="${head}"></th>${data.accounts.map(a => `<th style="${head};text-align:right">${esc(a.name)}</th>`).join('')}</tr>
+        ${rows.map(([label, key]) => `<tr>
+          <th scope="row" style="text-align:left;padding:8px 10px;font-weight:400;font-size:.8rem;color:var(--muted)">${label}</th>
+          ${totals.map(t => `<td style="text-align:right;padding:8px 10px;font-weight:700;font-size:.9rem;font-variant-numeric:tabular-nums">${money(t[key])}</td>`).join('')}
+        </tr>`).join('')}
+      </table>
+    </div>`;
+}
+
 function renderExpenseList() {
   const el = document.getElementById('expenseList');
   const expenses = allExpenses();
@@ -33,7 +53,7 @@ function renderExpenseList() {
     el.innerHTML = `<div class="empty-state"><div class="icon"><span class="material-symbols-outlined">payments</span></div>No expenses yet.<br>Tap + to add one.</div>`;
     return;
   }
-  const topSummary = renderTopCategorySummary();
+  const topSummary = renderTopCategorySummary() + renderAccountYearSummary(expenses, filterYear);
   const source = expensesForYear(filterYear);
   const sorted = filterExpenseRows(source, {
     account: filterAccount, category: filterExpenseCategory, search: filterSearch,
